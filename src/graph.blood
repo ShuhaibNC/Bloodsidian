@@ -1,216 +1,842 @@
-/// The notes as points and the links between them, placed by forces, with the camera that looks
-/// at them. Nothing here draws.
+/// The vault as a force graph, after GraphMD: notes and tags are points, wikilinks and
+/// note-tag membership are edges, Barnes-Hut repulsion keeps large vaults cheap, and
+/// search, local depth, community, orphan and timeline filters compose into one visible
+/// subgraph that alone simulates. Nothing here draws.
 namespace vault.graph
 
 pub const NONE: u32 = 0xffff_ffff
-/// Distance two linked points settle at, in world units.
-priv const SPACING: f32 = 30.0
-/// The layout holds still below this.
-priv const STILL: f32 = 0.6
-/// Far points are pushed by the middle of each block of this many by this many.
-priv const COARSE: u64 = 12
+pub const NOTE: u8 = 0
+pub const TAG: u8 = 1
+pub const LINK: u8 = 0
+pub const TAG_EDGE: u8 = 1
+/// Colour modes.
+pub const BY_GROUP: u8 = 0
+pub const BY_COMMUNITY: u8 = 1
+pub const PLAIN: u8 = 2
+/// Control actions, sent by the view and handled by `Graph.control`.
+pub const ACT_TAGS: u8 = 0
+pub const ACT_ORPHANS: u8 = 1
+pub const ACT_ONLY_ORPHANS: u8 = 2
+pub const ACT_COLOR: u8 = 3
+pub const ACT_LOCAL: u8 = 4
+pub const ACT_ISOLATE: u8 = 5
+pub const ACT_TIMELINE: u8 = 6
+pub const ACT_FIT: u8 = 7
+pub const ACT_REHEAT: u8 = 8
+pub const ACT_PANEL: u8 = 9
+pub const ACT_CLEAR: u8 = 10
+pub const ACT_GROUP: u8 = 11
+pub const ACT_SETTING: u8 = 12
+pub const ACT_COMMUNITY: u8 = 13
+pub const ACT_DESELECT: u8 = 14
+/// Panel size the view draws and the app keeps pointer events out of.
+pub const PANEL_W: f32 = 460.0
+pub const PANEL_H: f32 = 280.0
+/// Setting rows adjusted with ACT_SETTING: arg is row * 2 + (1 for up, 0 for down).
+pub const SET_NODE: u64 = 0
+pub const SET_TEXT: u64 = 1
+pub const SET_FADE: u64 = 2
+pub const SET_LINK_W: u64 = 3
+pub const SET_CENTER: u64 = 4
+pub const SET_REPEL: u64 = 5
+pub const SET_LINK_F: u64 = 6
+pub const SET_LINK_D: u64 = 7
+
+/// The GraphMD display and force settings, with its defaults.
+@derive(Copy)
+pub struct Settings {
+    pub node_size: f32 = 1.0
+    pub text_size: f32 = 1.0
+    pub text_fade: f32 = 0.0
+    pub link_thickness: f32 = 1.0
+    pub center_force: f32 = 0.1
+    pub repel_force: f32 = 10.0
+    pub link_force: f32 = 0.5
+    pub link_distance: f32 = 90.0
+    pub show_tags: bool = true
+    pub show_orphans: bool = true
+    pub color_mode: u8 = 0
+}
+
+pub fn Settings.encode(s: Settings) -> str {
+    "node_size=${s.node_size}\ntext_size=${s.text_size}\ntext_fade=${s.text_fade}\nlink_thickness=${s.link_thickness}\ncenter_force=${s.center_force}\nrepel_force=${s.repel_force}\nlink_force=${s.link_force}\nlink_distance=${s.link_distance}\nshow_tags=${if s.show_tags { "1" } else { "0" }}\nshow_orphans=${if s.show_orphans { "1" } else { "0" }}\ncolor_mode=${s.color_mode}\n"
+}
+
+pub fn Settings.decode(text: str) -> Settings {
+    let s = Settings {}
+    for line in text.split("\n") {
+        let eq = line.find("=") catch { NotFound {} => continue }
+        let key = line[0..eq]
+        let value = line[eq + 1..line.len()]
+        let num = std.num.parse_f64(value) ?? continue
+        let v = num.to_f32()
+        if key == "node_size" { s.node_size = clamp(v, 0.4, 2.5) }
+        else if key == "text_size" { s.text_size = clamp(v, 0.5, 2.0) }
+        else if key == "text_fade" { s.text_fade = clamp(v, -3.0, 3.0) }
+        else if key == "link_thickness" { s.link_thickness = clamp(v, 0.2, 4.0) }
+        else if key == "center_force" { s.center_force = clamp(v, 0.0, 1.0) }
+        else if key == "repel_force" { s.repel_force = clamp(v, 0.0, 20.0) }
+        else if key == "link_force" { s.link_force = clamp(v, 0.0, 1.0) }
+        else if key == "link_distance" { s.link_distance = clamp(v, 30.0, 400.0) }
+        else if key == "show_tags" { s.show_tags = v > 0.5 }
+        else if key == "show_orphans" { s.show_orphans = v > 0.5 }
+        else if key == "color_mode" { s.color_mode = if v > 1.5 { 2 } else if v > 0.5 { 1 } else { 0 } }
+    }
+    s
+}
+
+priv fn clamp(v: f32, lo: f32, hi: f32) -> f32 {
+    if !std.f32.is_finite(v) { return lo }
+    std.num.max(lo, std.num.min(v, hi))
+}
+
+/// Vivid group colours, shared by the view and the SVG export.
+pub fn palette(i: u64) -> u32 {
+    let colors: Vec<u32> = [0xe5383b, 0x3b82f6, 0xf5c518, 0x22c55e, 0xa855f7, 0xf97316, 0x06b6d4, 0xec4899, 0x84cc16, 0x6366f1, 0x14b8a6, 0xeab308]
+    colors[i % colors.len()]
+}
 
 pub struct Graph {
     pub x: Vec<f32> = []
     pub y: Vec<f32> = []
-    pub edges: Vec<(u32, u32)> = []
+    pub vx: Vec<f32> = []
+    pub vy: Vec<f32> = []
+    pub label: Vec<str> = []
+    pub fold_label: Vec<str> = []
+    pub fold_detail: Vec<str> = []
+    /// Note path, or the tag name without `#`.
+    pub detail: Vec<str> = []
+    pub kind: Vec<u8> = []
+    /// Index into the vault notes, or into its tags.
+    pub ref: Vec<u32> = []
+    /// Folder group for a note, tag slot for a tag.
+    pub group: Vec<u32> = []
+    pub groups: Vec<str> = []
+    pub community: Vec<u32> = []
+    pub communities: u64 = 0
     pub degree: Vec<u32> = []
-    /// Longest move a point may make in a step. It cools until the layout holds still.
-    pub heat: f32 = 0.0
-    /// The world point in the middle of the pane, and screen points per world unit.
+    pub orphan: Vec<bool> = []
+    pub visible: Vec<bool> = []
+    /// Modified day as a civil day number, 0 when unknown.
+    pub day: Vec<i64> = []
+    pub neighbors: Vec<Vec<u32>> = []
+    pub edges: Vec<(u32, u32, u8)> = []
+    pub note_count: u64 = 0
+    pub tag_count: u64 = 0
+    pub max_day: i64 = 0
+    /// Simulation heat, cooling to stillness as in GraphMD.
+    pub alpha: f32 = 1.0
     pub cx: f32 = 0.0
     pub cy: f32 = 0.0
     pub zoom: f32 = 1.0
-    /// Follow the layout until the person moves the camera.
     pub fit: bool = true
     pub hover: u32 = 0xffff_ffff
-    /// The index revision the graph was built from.
+    pub selected: u32 = 0xffff_ffff
+    pub settings: Settings = Settings {}
+    pub query: str = ""
+    pub local_center: u32 = 0xffff_ffff
+    pub local_depth: u8 = 0
+    pub isolate_community: u32 = 0xffff_ffff
+    pub isolate_group: u32 = 0xffff_ffff
+    pub only_orphans: bool = false
+    /// Timeline window in days before the newest note, 0 for all time.
+    pub timeline_days: u64 = 0
+    pub panel: bool = false
+    pub visible_total: u64 = 0
     pub rev: u64 = 0
-    /// Grows with every change that needs a new frame.
     pub tick: u64 = 0
-    /// Where a press landed and where the camera was then.
     pub grip: Option<(f32, f32, f32, f32)> = .None
+    pub drag_node: u32 = 0xffff_ffff
+    pub press_clicks: u32 = 1
     priv dragged: bool = false
 }
 
+priv fn day_number(text: str) -> i64 {
+    if text.len() < 10 { return 0 }
+    let y = std.num.parse_i64(text[0..4]) ?? return 0
+    let m = std.num.parse_i64(text[5..7]) ?? return 0
+    let d = std.num.parse_i64(text[8..10]) ?? return 0
+    if m < 1 || m > 12 || d < 1 || d > 31 { return 0 }
+    // Civil day count (Howard Hinnant's algorithm), only differences matter.
+    let yy = if m <= 2 { y - 1 } else { y }
+    let era = if yy >= 0 { yy } else { yy - 399 } / 400
+    let yoe = yy - era * 400
+    let mp = if m > 2 { m - 3 } else { m + 9 }
+    let doy = (153 * mp + 2) / 5 + d - 1
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    era * 146097 + doe
+}
+
+priv fn top_folder(path: str) -> str {
+    let slash = path.find("/") catch { NotFound {} => return "Vault root" }
+    if slash == 0 { "Vault root" } else { path[0..slash].clone() }
+}
+
 pub fn Graph.build(ix: vault.index.Index, rev: u64) -> Graph {
-    let n = ix.len()
-    let g = Graph { rev, heat: SPACING * 4.0 }
-    // A sunflower spiral: even, the same every time, and notes of one folder start side by side.
-    for i in 0..n {
-        let r = SPACING * 0.7 * std.f32.sqrt(i.to_f32() + 0.5)
-        let a = i.to_f32() * 2.3999632
-        g.x.push(r * std.f32.cos(a))
-        g.y.push(r * std.f32.sin(a))
+    let notes = ix.len()
+    let tags = ix.tags.len()
+    let g = Graph { rev, note_count: notes, tag_count: tags }
+    let group_of: Map<str, u32> = Map.new()
+    for i in 0..notes {
+        let note = ix.notes[i]
+        let folder = top_folder(note.path)
+        let slot = group_of.lookup(folder) ?? {
+            let at = g.groups.len().to_u32()
+            group_of.insert(folder.clone(), at)
+            g.groups.push(folder)
+            at
+        }
+        g.label.push(note.name.clone())
+        g.fold_label.push(vault.scan.fold(note.name))
+        g.detail.push(note.path.clone())
+        g.fold_detail.push(vault.scan.fold(note.path))
+        g.kind.push(NOTE)
+        g.ref.push(i.to_u32())
+        g.group.push(slot)
+        let day = day_number(note.modified)
+        g.day.push(day)
+        if day > g.max_day { g.max_day = day }
+    }
+    for t in 0..tags {
+        g.label.push("#${ix.tags[t].name}")
+        g.fold_label.push(vault.scan.fold("#${ix.tags[t].name}"))
+        g.detail.push(ix.tags[t].name.clone())
+        g.fold_detail.push(vault.scan.fold(ix.tags[t].name))
+        g.kind.push(TAG)
+        g.ref.push(t.to_u32())
+        g.group.push(t.to_u32())
+        g.day.push(0)
+    }
+    let n = notes + tags
+    for _ in 0..n {
+        g.x.push(0.0)
+        g.y.push(0.0)
+        g.vx.push(0.0)
+        g.vy.push(0.0)
         g.degree.push(0)
+        g.community.push(0)
+        g.orphan.push(false)
+        g.visible.push(true)
+        let row: Vec<u32> = []
+        g.neighbors.push(move row)
     }
     let seen: std.Set<u64> = std.Set.new()
-    for i in 0..n {
+    for i in 0..notes {
         for to in ix.notes[i].to {
             let j = to.to_u64()
-            if to == NONE || j == i || j >= n { continue }
+            if to == NONE || j == i || j >= notes { continue }
             let a = std.num.min(i, j)
             let b = std.num.max(i, j)
             if !seen.insert(a * n + b) { continue }
-            g.edges.push((a.to_u32(), b.to_u32()))
-            g.degree[a] = g.degree[a] + 1
-            g.degree[b] = g.degree[b] + 1
+            g.add_edge(a, b, LINK)
         }
     }
+    let tag_at: Map<str, u64> = Map.new()
+    for t in 0..tags { tag_at.insert(vault.scan.fold(ix.tags[t].name), t) }
+    for i in 0..notes {
+        for name in ix.notes[i].tags {
+            if tag_at.lookup(vault.scan.fold(name)) is .Some(t) {
+                let j = notes + t
+                if seen.insert(i * n + j) { g.add_edge(i, j, TAG_EDGE) }
+            }
+        }
+    }
+    for i in 0..n { g.orphan[i] = g.degree[i] == 0 }
+    g.place()
+    g.communities = g.detect_communities()
+    g.refresh()
     g
+}
+
+priv fn Graph.add_edge(mut g: Graph, a: u64, b: u64, kind: u8) {
+    g.edges.push((a.to_u32(), b.to_u32(), kind))
+    g.degree[a] = g.degree[a] + 1
+    g.degree[b] = g.degree[b] + 1
+    g.neighbors[a].push(b.to_u32())
+    g.neighbors[b].push(a.to_u32())
+}
+
+/// First positions: folder groups around a ring, a sunflower inside each group, orphans
+/// on an outer ring, and each tag at the middle of the notes that carry it. The same
+/// vault always starts the same way, so the layout is recognisable between visits.
+priv fn Graph.place(mut g: Graph) {
+    let notes = g.note_count
+    let groups = std.num.max(g.groups.len(), 1)
+    let ring = 160.0 + std.f32.sqrt(notes.to_f32()) * 26.0
+    let seen_in_group: Vec<u64> = []
+    for _ in 0..groups { seen_in_group.push(0) }
+    let orphans: u64 = 0
+    for i in 0..notes {
+        if g.orphan[i] {
+            let a = orphans.to_f32() * 2.3999632
+            let r = ring * 1.45 + std.f32.sqrt(orphans.to_f32()) * 18.0
+            g.x[i] = r * std.f32.cos(a)
+            g.y[i] = r * std.f32.sin(a)
+            orphans += 1
+            continue
+        }
+        let slot = g.group[i].to_u64()
+        let at = seen_in_group[slot]
+        seen_in_group[slot] = at + 1
+        let ga = slot.to_f32() / groups.to_f32() * 6.2831855
+        let gx = if groups == 1 { 0.0 } else { ring * std.f32.cos(ga) }
+        let gy = if groups == 1 { 0.0 } else { ring * std.f32.sin(ga) }
+        let r = 34.0 * std.f32.sqrt(at.to_f32() + 0.5)
+        let a = at.to_f32() * 2.3999632 + ga
+        g.x[i] = gx + r * std.f32.cos(a)
+        g.y[i] = gy + r * std.f32.sin(a)
+    }
+    for t in 0..g.tag_count {
+        let i = notes + t
+        let sx: f32 = 0.0
+        let sy: f32 = 0.0
+        let count: f32 = 0.0
+        for other in g.neighbors[i] {
+            sx += g.x[other.to_u64()]
+            sy += g.y[other.to_u64()]
+            count += 1.0
+        }
+        if count > 0.0 {
+            // A small deterministic offset keeps tags off their notes.
+            let a = t.to_f32() * 2.3999632
+            g.x[i] = sx / count + 26.0 * std.f32.cos(a)
+            g.y[i] = sy / count + 26.0 * std.f32.sin(a)
+        }
+    }
+}
+
+/// Label propagation, as in GraphMD: every point takes the commonest community among
+/// its neighbours until the labels stop moving. Ties go to the smallest label, and the
+/// result is renumbered largest community first, so colours are stable.
+priv fn Graph.detect_communities(mut g: Graph) -> u64 {
+    let n = g.len()
+    if n == 0 { return 0 }
+    for i in 0..n { g.community[i] = i.to_u32() }
+    for _ in 0..24 {
+        let moved = false
+        for i in 0..n {
+            if g.neighbors[i].is_empty() { continue }
+            let counts: Map<u32, u64> = Map.new()
+            for other in g.neighbors[i] {
+                let label = g.community[other.to_u64()]
+                counts.insert(label, (counts.lookup(label) ?? 0) + 1)
+            }
+            let best = g.community[i]
+            let best_count: u64 = 0
+            for other in g.neighbors[i] {
+                let label = g.community[other.to_u64()]
+                let count = counts.lookup(label) ?? 0
+                if count > best_count || (count == best_count && label < best) {
+                    best = label
+                    best_count = count
+                }
+            }
+            if best != g.community[i] { g.community[i] = best; moved = true }
+        }
+        if !moved { break }
+    }
+    let sizes: Map<u32, u64> = Map.new()
+    for i in 0..n {
+        let label = g.community[i]
+        sizes.insert(label, (sizes.lookup(label) ?? 0) + 1)
+    }
+    let labels: Vec<u32> = []
+    let seen_labels: std.Set<u32> = std.Set.new()
+    for i in 0..n {
+        if seen_labels.insert(g.community[i]) { labels.push(g.community[i]) }
+    }
+    labels.sort_by { a, b =>
+        let by = (sizes.lookup(b) ?? 0).cmp(sizes.lookup(a) ?? 0)
+        if by is .Equal { a.cmp(b) } else { by }
+    }
+    let remap: Map<u32, u32> = Map.new()
+    for i in 0..labels.len() { remap.insert(labels[i], i.to_u32()) }
+    for i in 0..n { g.community[i] = remap.lookup(g.community[i]) ?? 0 }
+    labels.len()
 }
 
 pub fn Graph.len(g: Graph) -> u64 { g.x.len() }
 
-pub fn Graph.settled(g: Graph) -> bool { g.heat < STILL || g.x.len() < 2 }
+pub fn Graph.settled(g: Graph) -> bool { g.alpha < 0.003 || g.x.len() < 2 }
 
-priv fn filled(n: u64, value: f32) -> Vec<f32> {
-    let out: Vec<f32> = []
-    for _ in 0..n { out.push(value) }
-    out
-}
-
-/// One round of forces: every point pushes the others away, links pull their ends together and
-/// everything leans to the middle. Points nearby push one by one, far ones by the block.
-pub fn Graph.step(mut g: Graph) {
-    if g.settled() { return }
-    let n = g.x.len()
-    let k = SPACING
-    let (left, top, right, bottom) = g.bounds()
-    let cell = std.num.max(k * 2.0, std.num.max(right - left, bottom - top) / 200.0)
-    // The grid moves a little each step, or its cell borders would print themselves on the layout.
-    let slide = (g.tick % 8).to_f32() / 8.0 * cell
-    left -= slide
-    top -= slide
-    let cols = ((right - left) / cell).to_u64() + 1
-    let rows = ((bottom - top) / cell).to_u64() + 1
-    let head: Vec<u32> = []
-    for _ in 0..cols * rows { head.push(NONE) }
-    let next: Vec<u32> = []
-    let wide = std.num.max((right - left) / COARSE.to_f32(), 1.0)
-    let tall = std.num.max((bottom - top) / COARSE.to_f32(), 1.0)
-    let blocks = COARSE * COARSE
-    let count = filled(blocks, 0.0)
-    let mx = filled(blocks, 0.0)
-    let my = filled(blocks, 0.0)
-    let at: Vec<u64> = []
-    let block: Vec<u64> = []
-    for i in 0..n {
-        let c = std.num.min(((g.x[i] - left) / cell).to_u64(), cols - 1)
-        let r = std.num.min(((g.y[i] - top) / cell).to_u64(), rows - 1)
-        at.push(r * cols + c)
-        next.push(head[r * cols + c])
-        head[r * cols + c] = i.to_u32()
-        let bc = std.num.min(((g.x[i] - left) / wide).to_u64(), COARSE - 1)
-        let br = std.num.min(((g.y[i] - top) / tall).to_u64(), COARSE - 1)
-        let b = br * COARSE + bc
-        block.push(b)
-        count[b] = count[b] + 1.0
-        mx[b] = mx[b] + g.x[i]
-        my[b] = my[b] + g.y[i]
-    }
-    for b in 0..blocks {
-        if count[b] > 0.0 { mx[b] = mx[b] / count[b]; my[b] = my[b] / count[b] }
-    }
-    let fx = filled(n, 0.0)
-    let fy = filled(n, 0.0)
-    for i in 0..n {
-        let px = g.x[i]
-        let py = g.y[i]
-        let sx: f32 = 0.0
-        let sy: f32 = 0.0
-        let c = at[i] % cols
-        let r = at[i] / cols
-        for row in (if r > 0 { r - 1 } else { 0 })..std.num.min(r + 2, rows) {
-            for col in (if c > 0 { c - 1 } else { 0 })..std.num.min(c + 2, cols) {
-                let j = head[row * cols + col]
-                while j != NONE {
-                    let o = j.to_u64()
-                    if o != i {
-                        let dx = px - g.x[o]
-                        let dy = py - g.y[o]
-                        let d2 = std.num.max(dx * dx + dy * dy, 1.0)
-                        sx += dx * k * k / d2
-                        sy += dy * k * k / d2
-                    }
-                    j = next[o]
-                }
-            }
-        }
-        for b in 0..blocks {
-            if count[b] == 0.0 || b == block[i] { continue }
-            let dx = px - mx[b]
-            let dy = py - my[b]
-            let d2 = std.num.max(dx * dx + dy * dy, wide * tall)
-            sx += dx * k * k * count[b] / d2
-            sy += dy * k * k * count[b] / d2
-        }
-        fx[i] = sx - px * 0.06
-        fy[i] = sy - py * 0.06
-    }
-    for (a, b) in g.edges {
-        let i = a.to_u64()
-        let j = b.to_u64()
-        let dx = g.x[j] - g.x[i]
-        let dy = g.y[j] - g.y[i]
-        let d = std.f32.sqrt(dx * dx + dy * dy)
-        // A note with many links would otherwise drag all of them onto itself.
-        let pull = d / k * 0.6 / std.f32.sqrt(std.num.min(g.degree[i], g.degree[j]).to_f32())
-        fx[i] = fx[i] + dx * pull
-        fy[i] = fy[i] + dy * pull
-        fx[j] = fx[j] - dx * pull
-        fy[j] = fy[j] - dy * pull
-    }
-    for i in 0..n {
-        let d = std.f32.sqrt(fx[i] * fx[i] + fy[i] * fy[i])
-        if d <= 0.0 { continue }
-        let s = std.num.min(d, g.heat) / d
-        g.x[i] = g.x[i] + fx[i] * s
-        g.y[i] = g.y[i] + fy[i] * s
-    }
-    g.heat = g.heat * 0.975
+pub fn Graph.reheat(mut g: Graph, amount: f32) {
+    if amount > g.alpha { g.alpha = amount }
     g.tick += 1
 }
 
-/// Left, top, right and bottom of the points.
+/// The composed visibility pipeline: tags and orphans, timeline, search, community or
+/// group isolation, orphan-only, then the local neighbourhood. Only visible points
+/// simulate or draw, as in GraphMD.
+pub fn Graph.refresh(mut g: Graph) {
+    let n = g.len()
+    if g.isolate_community != NONE && g.isolate_community.to_u64() >= g.communities { g.isolate_community = NONE }
+    if g.isolate_group != NONE && g.isolate_group.to_u64() >= g.groups.len() { g.isolate_group = NONE }
+    for i in 0..n {
+        let show = true
+        if g.kind[i] == TAG && !g.settings.show_tags { show = false }
+        if g.orphan[i] && !g.settings.show_orphans && !g.only_orphans { show = false }
+        if g.timeline_days > 0 && g.kind[i] == NOTE && g.day[i] > 0 && g.day[i] < g.max_day - g.timeline_days.to_i64() { show = false }
+        if g.isolate_community != NONE && g.community[i] != g.isolate_community { show = false }
+        if g.isolate_group != NONE && g.kind[i] == NOTE && g.group[i] != g.isolate_group { show = false }
+        if g.only_orphans && !(g.kind[i] == NOTE && g.orphan[i]) { show = false }
+        g.visible[i] = show
+    }
+    if g.timeline_days > 0 || g.isolate_group != NONE {
+        for i in 0..n {
+            if g.kind[i] != TAG || !g.visible[i] { continue }
+            let any = false
+            for other in g.neighbors[i] { if g.visible[other.to_u64()] { any = true } }
+            if !any { g.visible[i] = false }
+        }
+    }
+    if !g.query.is_empty() {
+        let needle = vault.scan.fold(g.query)
+        let keep: Vec<bool> = []
+        for _ in 0..n { keep.push(false) }
+        for i in 0..n {
+            if !g.visible[i] { continue }
+            let hit = g.fold_label[i].contains(needle) || g.fold_detail[i].contains(needle)
+            if hit {
+                keep[i] = true
+                for other in g.neighbors[i] { keep[other.to_u64()] = true }
+            }
+        }
+        for i in 0..n { g.visible[i] = g.visible[i] && keep[i] }
+    }
+    if g.local_depth > 0 && g.local_center != NONE && g.local_center.to_u64() < n {
+        let depth: Vec<i64> = []
+        for _ in 0..n { depth.push(-1) }
+        let center = g.local_center.to_u64()
+        depth[center] = 0
+        let frontier: Vec<u64> = [center]
+        let at: u64 = 0
+        while at < frontier.len() {
+            let i = frontier[at]
+            at += 1
+            if depth[i] >= g.local_depth.to_i64() { continue }
+            for other in g.neighbors[i] {
+                let j = other.to_u64()
+                if depth[j] < 0 { depth[j] = depth[i] + 1; frontier.push(j) }
+            }
+        }
+        for i in 0..n { g.visible[i] = g.visible[i] && depth[i] >= 0 }
+        g.visible[center] = true
+    }
+    if g.hover != NONE && (g.hover.to_u64() >= n || !g.visible[g.hover.to_u64()]) { g.hover = NONE }
+    if g.selected != NONE && (g.selected.to_u64() >= n || !g.visible[g.selected.to_u64()]) { g.selected = NONE }
+    g.visible_total = 0
+    for i in 0..n { if g.visible[i] { g.visible_total += 1 } }
+    g.tick += 1
+}
+
+pub fn Graph.visible_count(g: Graph) -> u64 { g.visible_total }
+
+pub fn Graph.orphan_count(g: Graph) -> u64 {
+    let count: u64 = 0
+    for i in 0..g.note_count { if g.orphan[i] { count += 1 } }
+    count
+}
+
+/// Folder groups by note count, largest first, for the legend.
+pub fn Graph.group_order(g: Graph) -> Vec<u32> {
+    let counts: Vec<u64> = []
+    for _ in 0..g.groups.len() { counts.push(0) }
+    for i in 0..g.note_count { counts[g.group[i].to_u64()] = counts[g.group[i].to_u64()] + 1 }
+    let order: Vec<u32> = []
+    for i in 0..g.groups.len() { order.push(i.to_u32()) }
+    order.sort_by { a, b =>
+        let by = counts[b.to_u64()].cmp(counts[a.to_u64()])
+        if by is .Equal { g.groups[a.to_u64()].cmp(g.groups[b.to_u64()]) } else { by }
+    }
+    order
+}
+
+pub fn Graph.group_count(g: Graph, group: u32) -> u64 {
+    let count: u64 = 0
+    for i in 0..g.note_count { if g.group[i] == group { count += 1 } }
+    count
+}
+
+/// Communities by size, largest first, for the legend.
+pub fn Graph.community_order(g: Graph) -> Vec<u32> {
+    let counts: Vec<u64> = []
+    for _ in 0..g.communities { counts.push(0) }
+    for i in 0..g.len() { counts[g.community[i].to_u64()] = counts[g.community[i].to_u64()] + 1 }
+    let order: Vec<u32> = []
+    for i in 0..g.communities { order.push(i.to_u32()) }
+    order.sort_by { a, b =>
+        let by = counts[b.to_u64()].cmp(counts[a.to_u64()])
+        if by is .Equal { a.cmp(b) } else { by }
+    }
+    order
+}
+
+pub fn Graph.community_count(g: Graph, community: u32) -> u64 {
+    let count: u64 = 0
+    for i in 0..g.len() { if g.community[i] == community { count += 1 } }
+    count
+}
+
+pub fn Graph.set_query(mut g: Graph, move text: str) {
+    g.query = move text
+    g.refresh()
+    g.fit = true
+    g.reheat(0.35)
+}
+
+pub fn Graph.visible_edges(g: Graph) -> u64 {
+    let count: u64 = 0
+    for (a, b, _) in g.edges {
+        if g.visible[a.to_u64()] && g.visible[b.to_u64()] { count += 1 }
+    }
+    count
+}
+
+/// Keeps positions, camera, settings and selection from the previous graph when the
+/// index changes under it, matching points by kind and detail.
+pub fn Graph.carry(mut g: Graph, old: Graph) {
+    g.settings = old.settings
+    g.query = old.query.clone()
+    g.local_depth = old.local_depth
+    g.isolate_community = old.isolate_community
+    g.isolate_group = old.isolate_group
+    g.only_orphans = old.only_orphans
+    g.timeline_days = old.timeline_days
+    g.panel = old.panel
+    g.cx = old.cx
+    g.cy = old.cy
+    g.zoom = old.zoom
+    g.fit = old.fit
+    let at: Map<str, u64> = Map.new()
+    for i in 0..old.len() { at.insert("${old.kind[i]}:${old.detail[i]}", i) }
+    for i in 0..g.len() {
+        if at.lookup("${g.kind[i]}:${g.detail[i]}") is .Some(j) {
+            g.x[i] = old.x[j]
+            g.y[i] = old.y[j]
+            g.vx[i] = old.vx[j]
+            g.vy[i] = old.vy[j]
+        }
+    }
+    if old.selected != NONE && old.selected.to_u64() < old.len() {
+        let key = "${old.kind[old.selected.to_u64()]}:${old.detail[old.selected.to_u64()]}"
+        for i in 0..g.len() {
+            if "${g.kind[i]}:${g.detail[i]}" == key { g.selected = i.to_u32() }
+        }
+    }
+    if old.local_center != NONE && old.local_center.to_u64() < old.len() {
+        let key = "${old.kind[old.local_center.to_u64()]}:${old.detail[old.local_center.to_u64()]}"
+        for i in 0..g.len() {
+            if "${g.kind[i]}:${g.detail[i]}" == key { g.local_center = i.to_u32() }
+        }
+    }
+    g.alpha = std.num.max(old.alpha, 0.25)
+    g.refresh()
+}
+
+/// One Barnes-Hut cell. A leaf holds a list of points: coincident points share a leaf
+/// instead of subdividing forever, and at the deepest level every remaining point is
+/// kept, so no repulsion is ever lost.
+priv struct Cell {
+    x: f32
+    y: f32
+    size: f32
+    cx: f32 = 0.0
+    cy: f32 = 0.0
+    mass: u64 = 0
+    kids: Vec<i64> = []
+    nodes: Vec<u32> = []
+}
+
+priv const QUAD_MAX_DEPTH: u64 = 40
+
+priv fn quad_insert(mut cells: Vec<Cell>, at: u64, node: u64, depth: u64, xs: Vec<f32>, ys: Vec<f32>) {
+    let mass = cells[at].mass.to_f32()
+    cells[at].cx = (cells[at].cx * mass + xs[node]) / (mass + 1.0)
+    cells[at].cy = (cells[at].cy * mass + ys[node]) / (mass + 1.0)
+    cells[at].mass = cells[at].mass + 1
+    if !cells[at].kids.is_empty() {
+        quad_child(mut cells, at, node, depth, xs, ys)
+        return
+    }
+    if cells[at].nodes.is_empty() {
+        cells[at].nodes.push(node.to_u32())
+        return
+    }
+    let coincident = true
+    for other in cells[at].nodes {
+        if xs[other.to_u64()] != xs[node] || ys[other.to_u64()] != ys[node] { coincident = false }
+    }
+    if coincident || depth >= QUAD_MAX_DEPTH {
+        cells[at].nodes.push(node.to_u32())
+        return
+    }
+    let existing = std.mem.replace(mut cells[at].nodes, [])
+    cells[at].kids = [-1, -1, -1, -1]
+    for other in existing { quad_child(mut cells, at, other.to_u64(), depth, xs, ys) }
+    quad_child(mut cells, at, node, depth, xs, ys)
+}
+
+priv fn quad_child(mut cells: Vec<Cell>, at: u64, node: u64, depth: u64, xs: Vec<f32>, ys: Vec<f32>) {
+    let half = cells[at].size / 2.0
+    let east = xs[node] >= cells[at].x + half
+    let south = ys[node] >= cells[at].y + half
+    let slot = (if south { 2 } else { 0 }) + (if east { 1 } else { 0 })
+    if cells[at].kids[slot] < 0 {
+        let child = Cell {
+            x: cells[at].x + if east { half } else { 0.0 }
+            y: cells[at].y + if south { half } else { 0.0 }
+            size: half
+        }
+        cells.push(move child)
+        cells[at].kids[slot] = (cells.len() - 1).to_i64()
+    }
+    quad_insert(mut cells, cells[at].kids[slot].to_u64(), node, depth + 1, xs, ys)
+}
+
+/// Deterministic separation for coincident points, opposite for the pair.
+priv fn coincident_dir(a: u64, b: u64) -> (f32, f32) {
+    let lo = std.num.min(a, b)
+    let hi = std.num.max(a, b)
+    let angle = (std.hash.xxh64("$lo|$hi", 0) % 6283).to_f32() / 1000.0
+    let sign = if a < b { 1.0 } else { -1.0 }
+    (std.f32.cos(angle) * sign, std.f32.sin(angle) * sign)
+}
+
+/// One simulation tick, after GraphMD: Barnes-Hut repulsion, hub-weighted link springs,
+/// a centre force, grid collision, then damped velocity integration with a speed cap.
+/// Only visible points simulate; hidden points keep their places.
+pub fn Graph.step(mut g: Graph) {
+    if g.settled() { return }
+    let n = g.len()
+    let alpha = g.alpha
+    if g.settings.repel_force > 0.0 {
+        let (l, t, r, b) = g.bounds()
+        let size = std.num.max(std.num.max(r - l, b - t), 1.0) + 2.0
+        let cells: Vec<Cell> = [Cell { x: l - 1.0, y: t - 1.0, size }]
+        for i in 0..n {
+            if g.visible[i] { quad_insert(mut cells, 0, i, 0, g.x, g.y) }
+        }
+        let strength = g.settings.repel_force * 34.0 * alpha
+        let theta = if n > 4000 { 1.15 } else { 0.9 }
+        let theta_sq = theta * theta
+        let stack: Vec<u64> = []
+        for i in 0..n {
+            if !g.visible[i] { continue }
+            stack.clear()
+            stack.push(0)
+            while !stack.is_empty() {
+                let at = stack.pop() catch { NotFound {} => break }
+                let cell = cells[at]
+                if cell.mass == 0 { continue }
+                if cell.kids.is_empty() {
+                    for other in cell.nodes {
+                        let j = other.to_u64()
+                        if j == i { continue }
+                        let dx = g.x[i] - g.x[j]
+                        let dy = g.y[i] - g.y[j]
+                        let dist_sq = dx * dx + dy * dy
+                        if dist_sq < 0.01 {
+                            let (ux, uy) = coincident_dir(i, j)
+                            dx = ux
+                            dy = uy
+                            dist_sq = 1.0
+                        }
+                        let f = strength / (dist_sq + 60.0)
+                        let d = std.f32.sqrt(dist_sq)
+                        g.vx[i] = g.vx[i] + dx / d * f
+                        g.vy[i] = g.vy[i] + dy / d * f
+                    }
+                    continue
+                }
+                let dx = g.x[i] - cell.cx
+                let dy = g.y[i] - cell.cy
+                let dist_sq = dx * dx + dy * dy
+                // Never approximate a cell containing this point: its centre of mass
+                // includes the point, so it would repel itself. Always open it.
+                let inside = g.x[i] >= cell.x && g.x[i] <= cell.x + cell.size && g.y[i] >= cell.y && g.y[i] <= cell.y + cell.size
+                if cell.size * cell.size < theta_sq * dist_sq && !inside {
+                    let f = strength * cell.mass.to_f32() / (dist_sq + 60.0)
+                    let d = std.f32.sqrt(dist_sq)
+                    if d > 0.0 {
+                        g.vx[i] = g.vx[i] + dx / d * f
+                        g.vy[i] = g.vy[i] + dy / d * f
+                    }
+                } else {
+                    for kid in cell.kids {
+                        if kid >= 0 { stack.push(kid.to_u64()) }
+                    }
+                }
+            }
+        }
+    }
+    let k = g.settings.link_force * 0.09 * alpha
+    for (a, b, _) in g.edges {
+        let i = a.to_u64()
+        let j = b.to_u64()
+        if !g.visible[i] || !g.visible[j] { continue }
+        let dx = g.x[j] - g.x[i]
+        let dy = g.y[j] - g.y[i]
+        let dist = std.num.max(std.f32.sqrt(dx * dx + dy * dy), 0.01)
+        let diff = (dist - g.settings.link_distance) / dist * k
+        // Hubs move less than leaves.
+        let wa = 1.0 / (1.0 + g.degree[i].to_f32() * 0.12)
+        let wb = 1.0 / (1.0 + g.degree[j].to_f32() * 0.12)
+        let total = wa + wb
+        g.vx[i] = g.vx[i] + dx * diff * (wa / total) * 2.0
+        g.vy[i] = g.vy[i] + dy * diff * (wa / total) * 2.0
+        g.vx[j] = g.vx[j] - dx * diff * (wb / total) * 2.0
+        g.vy[j] = g.vy[j] - dy * diff * (wb / total) * 2.0
+    }
+    let cf = g.settings.center_force * 0.0035 * alpha
+    for i in 0..n {
+        if !g.visible[i] { continue }
+        g.vx[i] = g.vx[i] - g.x[i] * cf
+        g.vy[i] = g.vy[i] - g.y[i] * cf
+    }
+    g.collide(alpha)
+    for i in 0..n {
+        if !g.visible[i] { continue }
+        if i.to_u32() == g.drag_node { g.vx[i] = 0.0; g.vy[i] = 0.0; continue }
+        g.vx[i] = g.vx[i] * 0.82
+        g.vy[i] = g.vy[i] * 0.82
+        let speed = std.f32.sqrt(g.vx[i] * g.vx[i] + g.vy[i] * g.vy[i])
+        if speed > 42.0 {
+            g.vx[i] = g.vx[i] / speed * 42.0
+            g.vy[i] = g.vy[i] / speed * 42.0
+        }
+        g.x[i] = g.x[i] + g.vx[i]
+        g.y[i] = g.y[i] + g.vy[i]
+    }
+    g.alpha = g.alpha * 0.98
+    if g.alpha < 0.003 { g.alpha = 0.0 }
+    g.tick += 1
+}
+
+/// Push overlapping points apart through a spatial grid, so it stays cheap at vault
+/// scale. The dragged point is never pushed.
+priv fn Graph.collide(mut g: Graph, alpha: f32) {
+    let cell_size = std.num.max(26.0, 38.0 * g.settings.node_size)
+    let buckets: Vec<Vec<u32>> = []
+    let at: Map<i64, u64> = Map.new()
+    for i in 0..g.len() {
+        if !g.visible[i] { continue }
+        let gx = (g.x[i] / cell_size).floor().to_i64()
+        let gy = (g.y[i] / cell_size).floor().to_i64()
+        if gx < -32768 || gx >= 32768 || gy < -32768 || gy >= 32768 { continue }
+        let key = (gx + 32768) * 65536 + (gy + 32768)
+        let slot = at.lookup(key) ?? {
+            let made = buckets.len()
+            at.insert(key, made)
+            let row: Vec<u32> = []
+            buckets.push(move row)
+            made
+        }
+        buckets[slot].push(i.to_u32())
+    }
+    for i in 0..g.len() {
+        if !g.visible[i] || i.to_u32() == g.drag_node { continue }
+        let gx = (g.x[i] / cell_size).floor().to_i64()
+        let gy = (g.y[i] / cell_size).floor().to_i64()
+        let ra = g.world_radius(i)
+        for ox in 0..3 {
+            for oy in 0..3 {
+                let nx = gx + ox.to_i64() - 1
+                let ny = gy + oy.to_i64() - 1
+                if nx < -32768 || nx >= 32768 || ny < -32768 || ny >= 32768 { continue }
+                let key = (nx + 32768) * 65536 + (ny + 32768)
+                if at.lookup(key) is .Some(slot) {
+                    for other in buckets[slot] {
+                        let j = other.to_u64()
+                        if j == i { continue }
+                        let min_d = ra + g.world_radius(j) + 1.5
+                        let dx = g.x[i] - g.x[j]
+                        let dy = g.y[i] - g.y[j]
+                        let dist_sq = dx * dx + dy * dy
+                        if dist_sq >= min_d * min_d { continue }
+                        let d = std.f32.sqrt(dist_sq)
+                        if d < 0.01 {
+                            let (ux, uy) = coincident_dir(i, j)
+                            dx = ux
+                            dy = uy
+                            d = 1.0
+                        }
+                        let push = (min_d - d) / d * 0.32 * std.num.max(alpha, 0.25)
+                        g.vx[i] = g.vx[i] + dx * push
+                        g.vy[i] = g.vy[i] + dy * push
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Left, top, right and bottom of the visible points.
 pub fn Graph.bounds(g: Graph) -> (f32, f32, f32, f32) {
-    if g.x.is_empty() { return (0.0, 0.0, 0.0, 0.0) }
-    let (l, t, r, b) = (g.x[0], g.y[0], g.x[0], g.y[0])
-    for i in 1..g.x.len() {
-        l = std.num.min(l, g.x[i])
-        r = std.num.max(r, g.x[i])
-        t = std.num.min(t, g.y[i])
-        b = std.num.max(b, g.y[i])
+    let found = false
+    let (l, t, r, b): (f32, f32, f32, f32) = (0.0, 0.0, 0.0, 0.0)
+    for i in 0..g.len() {
+        if !g.visible[i] { continue }
+        if !found {
+            l = g.x[i]; r = g.x[i]; t = g.y[i]; b = g.y[i]; found = true
+        } else {
+            l = std.num.min(l, g.x[i])
+            r = std.num.max(r, g.x[i])
+            t = std.num.min(t, g.y[i])
+            b = std.num.max(b, g.y[i])
+        }
     }
     (l, t, r, b)
 }
 
-/// Puts every point inside a pane `w` by `h`, until the person has moved the camera.
+/// Puts every visible point inside a pane `w` by `h`, until the person moves the camera.
 pub fn Graph.frame(mut g: Graph, w: f32, h: f32) {
-    if !g.fit { return }
+    if !g.fit || g.visible_count() == 0 { return }
     let (l, t, r, b) = g.bounds()
     g.cx = (l + r) / 2.0
     g.cy = (t + b) / 2.0
-    g.zoom = std.num.min(std.num.min(w / (r - l + 90.0), h / (b - t + 90.0)), 2.2)
+    g.zoom = clamp(std.num.min(w / (r - l + 120.0), h / (b - t + 120.0)), 0.02, 2.2)
 }
 
 pub fn Graph.screen(g: Graph, i: u64, w: f32, h: f32) -> (f32, f32) {
     ((g.x[i] - g.cx) * g.zoom + w / 2.0, (g.y[i] - g.cy) * g.zoom + h / 2.0)
 }
 
-/// Screen radius of point `i`: notes with more links are bigger. A crowded vault seen from far
-/// away gets smaller points, so they do not run together.
-pub fn Graph.radius(g: Graph, i: u64) -> f32 {
-    let base = std.num.min(3.2 + std.f32.sqrt(g.degree[i].to_f32()) * 1.5, 18.0)
-    let crowd = std.f32.sqrt(800.0 / std.num.max(g.x.len().to_f32(), 800.0))
-    std.num.max(base * std.f32.sqrt(g.zoom) * std.num.min(crowd + g.zoom * 0.5, 1.0), 1.2)
+pub fn Graph.world(g: Graph, x: f32, y: f32, w: f32, h: f32) -> (f32, f32) {
+    ((x - w / 2.0) / g.zoom + g.cx, (y - h / 2.0) / g.zoom + g.cy)
 }
 
-/// The point under `(x, y)` in the pane, or `NONE`.
+/// Radius in world units: hubs and busy tags are bigger.
+pub fn Graph.world_radius(g: Graph, i: u64) -> f32 {
+    let base = if g.kind[i] == TAG {
+        std.num.min(5.0 + std.f32.sqrt(g.degree[i].to_f32()) * 1.7, 20.0)
+    } else {
+        std.num.min(4.0 + std.f32.sqrt(g.degree[i].to_f32()) * 1.6, 18.0)
+    }
+    base * g.settings.node_size
+}
+
+/// Screen radius. A crowded vault seen from far away gets smaller points, so they do
+/// not run together; hovering grows the one point, as in GraphMD.
+pub fn Graph.radius(g: Graph, i: u64) -> f32 {
+    let crowd = std.f32.sqrt(800.0 / std.num.max(g.visible_count().to_f32(), 800.0))
+    let scale = std.num.max(std.f32.sqrt(g.zoom), 0.32) * std.num.min(crowd + g.zoom * 0.5, 1.0)
+    let r = std.num.max(g.world_radius(i) * scale, 1.2)
+    if i.to_u32() == g.hover { r * 1.18 } else { r }
+}
+
+/// Label opacity from the text fade threshold and the zoom, as in GraphMD. The chosen
+/// and hovered points always keep their names.
+pub fn Graph.label_alpha(g: Graph, i: u64) -> f32 {
+    if i.to_u32() == g.hover || i.to_u32() == g.selected { return 1.0 }
+    let at = g.zoom * std.f32.pow(2.0, g.settings.text_fade)
+    if at >= 1.1 { 1.0 } else if at <= 0.45 { 0.0 } else { (at - 0.45) / 0.65 }
+}
+
 pub fn Graph.pick(g: Graph, x: f32, y: f32, w: f32, h: f32) -> u32 {
     let best = NONE
     let near: f32 = 1.0e9
-    for i in 0..g.x.len() {
+    for i in 0..g.len() {
+        if !g.visible[i] { continue }
         let (px, py) = g.screen(i, w, h)
         let d = std.f32.sqrt((px - x) * (px - x) + (py - y) * (py - y))
         if d <= g.radius(i) + 5.0 && d < near { best = i.to_u32(); near = d }
@@ -220,29 +846,43 @@ pub fn Graph.pick(g: Graph, x: f32, y: f32, w: f32, h: f32) -> u32 {
 
 /// Zooms by one wheel turn, keeping the world point under the pointer where it is.
 pub fn Graph.wheel(mut g: Graph, x: f32, y: f32, w: f32, h: f32, by: f32) {
-    let wx = (x - w / 2.0) / g.zoom + g.cx
-    let wy = (y - h / 2.0) / g.zoom + g.cy
-    let turn = std.num.max(std.num.min(by / 72.0, 3.0), -3.0)
-    g.zoom = std.num.max(std.num.min(g.zoom * std.f32.pow(0.85, turn), 8.0), 0.02)
+    let (wx, wy) = g.world(x, y, w, h)
+    let turn = clamp(by / 72.0, -3.0, 3.0)
+    g.zoom = clamp(g.zoom * std.f32.pow(0.85, turn), 0.02, 8.0)
     g.cx = wx - (x - w / 2.0) / g.zoom
     g.cy = wy - (y - h / 2.0) / g.zoom
     g.fit = false
     g.tick += 1
 }
 
-pub fn Graph.press(mut g: Graph, x: f32, y: f32) {
+/// A press on a point starts dragging that point; a press on empty space pans.
+pub fn Graph.press(mut g: Graph, x: f32, y: f32, w: f32, h: f32, clicks: u32) {
     g.grip = .Some((x, y, g.cx, g.cy))
     g.dragged = false
+    g.press_clicks = clicks
+    g.drag_node = g.pick(x, y, w, h)
+    if g.drag_node != NONE { g.reheat(0.35) }
 }
 
-/// The pointer moved: drags the camera while pressed, otherwise lights what is under it.
+/// The pointer moved: drags the held point or the camera, otherwise lights the point
+/// under it. Hover only brightens that one point; it never focuses a group.
 pub fn Graph.move_to(mut g: Graph, x: f32, y: f32, w: f32, h: f32) {
     if g.grip is .Some((sx, sy, cx, cy)) {
         if !g.dragged && std.f32.abs(x - sx) + std.f32.abs(y - sy) < 4.0 { return }
         g.dragged = true
         g.fit = false
-        g.cx = cx - (x - sx) / g.zoom
-        g.cy = cy - (y - sy) / g.zoom
+        if g.drag_node != NONE {
+            let (wx, wy) = g.world(x, y, w, h)
+            let i = g.drag_node.to_u64()
+            g.x[i] = wx
+            g.y[i] = wy
+            g.vx[i] = 0.0
+            g.vy[i] = 0.0
+            g.reheat(0.35)
+        } else {
+            g.cx = cx - (x - sx) / g.zoom
+            g.cy = cy - (y - sy) / g.zoom
+        }
         g.tick += 1
         return
     }
@@ -250,9 +890,173 @@ pub fn Graph.move_to(mut g: Graph, x: f32, y: f32, w: f32, h: f32) {
     if now != g.hover { g.hover = now; g.tick += 1 }
 }
 
-/// Ends a press. Returns the point clicked, when the press did not turn into a drag.
+/// Ends a press. A click selects the point under it, or clears the selection on empty
+/// space, and returns the point clicked. A drag returns `NONE`.
 pub fn Graph.release(mut g: Graph, x: f32, y: f32, w: f32, h: f32) -> u32 {
     let was = g.grip is .Some(_) && !g.dragged
+    let held = g.drag_node
     g.grip = .None
-    if was { g.pick(x, y, w, h) } else { NONE }
+    g.drag_node = NONE
+    if g.dragged { g.reheat(0.2) }
+    if !was { return NONE }
+    let picked = if held != NONE { held } else { g.pick(x, y, w, h) }
+    g.selected = picked
+    g.tick += 1
+    picked
+}
+
+/// One control from the panel, legend or details. Returns true when a force or display
+/// setting changed and should be written down.
+pub fn Graph.control(mut g: Graph, action: u8, arg: u64) -> bool {
+    let setting = false
+    match action {
+        ACT_TAGS => { g.settings.show_tags = !g.settings.show_tags; setting = true }
+        ACT_ORPHANS => { g.settings.show_orphans = !g.settings.show_orphans; setting = true }
+        ACT_ONLY_ORPHANS => g.only_orphans = !g.only_orphans
+        ACT_COLOR => { g.settings.color_mode = (g.settings.color_mode + 1) % 3; setting = true }
+        ACT_LOCAL => {
+            if g.selected != NONE { g.local_center = g.selected }
+            g.local_depth = if g.local_depth >= 3 { 0 } else { g.local_depth + 1 }
+            if g.local_depth == 0 { g.local_center = NONE }
+        }
+        ACT_ISOLATE => {
+            if g.selected != NONE {
+                let community = g.community[g.selected.to_u64()]
+                g.isolate_community = if g.isolate_community == community { NONE } else { community }
+            }
+        }
+        ACT_TIMELINE => {
+            g.timeline_days = match g.timeline_days {
+                0 => 7
+                7 => 30
+                30 => 90
+                90 => 365
+                _ => 0
+            }
+        }
+        ACT_FIT => g.fit = true
+        ACT_REHEAT => g.reheat(0.6)
+        ACT_PANEL => g.panel = !g.panel
+        ACT_CLEAR => {
+            g.query = ""
+            g.local_depth = 0
+            g.local_center = NONE
+            g.isolate_community = NONE
+            g.isolate_group = NONE
+            g.only_orphans = false
+            g.timeline_days = 0
+            g.selected = NONE
+        }
+        ACT_GROUP => {
+            let group = arg.to_u32()
+            g.isolate_group = if g.isolate_group == group { NONE } else { group }
+        }
+        ACT_COMMUNITY => {
+            let community = arg.to_u32()
+            g.isolate_community = if g.isolate_community == community { NONE } else { community }
+        }
+        ACT_DESELECT => g.selected = NONE
+        ACT_SETTING => {
+            setting = true
+            let up = arg % 2 == 1
+            let row = arg / 2
+            let s = g.settings
+            if row == SET_NODE { s.node_size = clamp(s.node_size + if up { 0.1 } else { -0.1 }, 0.4, 2.5) }
+            else if row == SET_TEXT { s.text_size = clamp(s.text_size + if up { 0.1 } else { -0.1 }, 0.5, 2.0) }
+            else if row == SET_FADE { s.text_fade = clamp(s.text_fade + if up { 0.25 } else { -0.25 }, -3.0, 3.0) }
+            else if row == SET_LINK_W { s.link_thickness = clamp(s.link_thickness + if up { 0.25 } else { -0.25 }, 0.2, 4.0) }
+            else if row == SET_CENTER { s.center_force = clamp(s.center_force + if up { 0.05 } else { -0.05 }, 0.0, 1.0) }
+            else if row == SET_REPEL { s.repel_force = clamp(s.repel_force + if up { 1.0 } else { -1.0 }, 0.0, 20.0) }
+            else if row == SET_LINK_F { s.link_force = clamp(s.link_force + if up { 0.05 } else { -0.05 }, 0.0, 1.0) }
+            else if row == SET_LINK_D { s.link_distance = clamp(s.link_distance + if up { 10.0 } else { -10.0 }, 30.0, 400.0) }
+            g.settings = s
+            g.reheat(0.35)
+        }
+        _ => {}
+    }
+    if action != ACT_PANEL && action != ACT_FIT && action != ACT_REHEAT && action != ACT_DESELECT {
+        g.refresh()
+        if action != ACT_SETTING { g.fit = true }
+        g.reheat(0.35)
+    }
+    g.tick += 1
+    setting
+}
+
+priv fn esc(text: str) -> str {
+    let out = ""
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b == '&' { out.push("&amp;") }
+        else if b == '<' { out.push("&lt;") }
+        else if b == '>' { out.push("&gt;") }
+        else if b == '"' { out.push("&quot;") }
+        else if b == '\\' { out.push("\\\\") }
+        else if b == '\n' { out.push("\\n") }
+        else if text.is_char_boundary(i) {
+            // Push the whole character, so non-ASCII labels survive export.
+            let end = i + 1
+            while end < text.len() && !text.is_char_boundary(end) { end += 1 }
+            out.push(text[i..end])
+        }
+    }
+    out
+}
+
+priv fn hex(color: u32) -> str {
+    let digits = "0123456789abcdef"
+    let out = "#"
+    let shift: i64 = 20
+    while shift >= 0 {
+        let at = ((color >> shift.to_u32()) & 15).to_u64()
+        out.push(digits[at..at + 1])
+        shift -= 4
+    }
+    out
+}
+
+/// The visible graph as a standalone SVG, as in GraphMD's export.
+pub fn Graph.svg(g: Graph) -> str {
+    let (l, t, r, b) = g.bounds()
+    let pad = 60.0
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"${l - pad} ${t - pad} ${r - l + pad * 2.0} ${b - t + pad * 2.0}\">\n<rect x=\"${l - pad}\" y=\"${t - pad}\" width=\"${r - l + pad * 2.0}\" height=\"${b - t + pad * 2.0}\" fill=\"#101113\"/>\n"
+    for (a, bb, kind) in g.edges {
+        let i = a.to_u64()
+        let j = bb.to_u64()
+        if !g.visible[i] || !g.visible[j] { continue }
+        let ink = if kind == TAG_EDGE { "#8a5cf6" } else { "#555a63" }
+        out.push("<line x1=\"${g.x[i]}\" y1=\"${g.y[i]}\" x2=\"${g.x[j]}\" y2=\"${g.y[j]}\" stroke=\"$ink\" stroke-width=\"${g.settings.link_thickness}\" stroke-opacity=\"0.55\"/>\n")
+    }
+    for i in 0..g.len() {
+        if !g.visible[i] { continue }
+        let fill = if g.kind[i] == TAG { "#ffffff" } else if g.settings.color_mode == PLAIN { "#9da3ad" } else if g.settings.color_mode == BY_COMMUNITY { hex(palette(g.community[i].to_u64())) } else { hex(palette(g.group[i].to_u64())) }
+        let ring = if g.kind[i] == TAG { hex(palette(g.group[i].to_u64())) } else { fill }
+        out.push("<circle cx=\"${g.x[i]}\" cy=\"${g.y[i]}\" r=\"${g.world_radius(i)}\" fill=\"$fill\" stroke=\"$ring\" stroke-width=\"1.5\"/>\n")
+        out.push("<text x=\"${g.x[i] + g.world_radius(i) + 3.0}\" y=\"${g.y[i] + 4.0}\" fill=\"#e5e5e5\" font-family=\"sans-serif\" font-size=\"${11.0 * g.settings.text_size}\">${esc(g.label[i])}</text>\n")
+    }
+    out.push("</svg>\n")
+    out
+}
+
+/// The visible graph as JSON data, as in GraphMD's export.
+pub fn Graph.json(g: Graph) -> str {
+    let out = "{\"nodes\":["
+    let first = true
+    for i in 0..g.len() {
+        if !g.visible[i] { continue }
+        if !first { out.push(",") }
+        first = false
+        let kind = if g.kind[i] == TAG { "tag" } else { "note" }
+        out.push("{\"id\":$i,\"label\":\"${esc(g.label[i])}\",\"detail\":\"${esc(g.detail[i])}\",\"kind\":\"$kind\",\"group\":${g.group[i]},\"community\":${g.community[i]},\"degree\":${g.degree[i]},\"x\":${g.x[i]},\"y\":${g.y[i]}}")
+    }
+    out.push("],\"edges\":[")
+    first = true
+    for (a, b, kind) in g.edges {
+        if !g.visible[a.to_u64()] || !g.visible[b.to_u64()] { continue }
+        if !first { out.push(",") }
+        first = false
+        out.push("{\"source\":$a,\"target\":$b,\"kind\":${if kind == TAG_EDGE { "\"tag\"" } else { "\"link\"" }}}")
+    }
+    out.push("]}\n")
+    out
 }

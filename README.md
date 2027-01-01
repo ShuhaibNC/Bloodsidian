@@ -141,7 +141,7 @@ Bloodsidian includes JSON Canvas support from [mikesmullin](https://github.com/D
 
 ## Graph and pictures
 
-`Ctrl+G` draws the whole vault as a graph: one point for each note, one line for each link. Drag to move, use the wheel to zoom and click a point to open its note.
+`Ctrl+G` draws the whole vault as a force graph, after [GraphMD](https://github.com/ShuhaibNC/graphmd): notes and tags are points, wikilinks and note-tag membership are lines, and Barnes-Hut repulsion with collision keeps large vaults moving. Points are coloured by folder and tag, or by detected community, or plain. Drag a point to move it, drag space to pan, use the wheel to zoom, click to select and double-click a note to open it. Hover only brightens the one point. The filter box narrows the graph to matches and their neighbours, and the settings panel (`Ctrl+Shift+G`) holds tag and orphan toggles, only-orphans, colour mode, local graph depth, community isolation, a timeline window, node and text size, text fade, link width, and center, repel and link forces with link distance. Settings are kept between visits. The legend isolates a folder or community, the details card shows the selected point, and the visible graph exports as SVG or JSON into the vault folder.
 
 ![Graph of 330 notes](docs/graph.png)
 
@@ -298,7 +298,7 @@ Before the fix, Bloodsidian used [90.62% of one core at idle](bench/results-0.7.
 
 File operations refuse parent segments, absolute paths, drive letters, alternate streams and device names. Relative links like `[note](../Note.md)` resolve against the index only when the destination is still inside the vault. A `[[../../secret]]` link does nothing. Junctions and symbolic links are not followed. `node_modules` and every folder whose name starts with a dot, such as `.git` and `.obsidian`, are skipped.
 
-Only `http` and `https` links open, in your browser. `javascript:`, `file:` and program paths are refused. The editor contacts the network when you send a message in [optional chat](#optional-chat). The [portable](#portable-windows-updates) and [installed](#windows-installation-and-automatic-updates) Windows updaters contact GitHub separately unless disabled. Outside the vault the editor stores recovery copies, the path of the last folder, the theme, when to ask for a GitHub star, and the tabs open in each one with your place in each note, in `%APPDATA%\Bloodsidian`. The settings in `.obsidian` are read and never written, and which plugins you turned on is kept in `%APPDATA%\Bloodsidian` too.
+Only `http` and `https` links open, in your browser. `javascript:`, `file:` and program paths are refused. The editor contacts the network when you send a message in [optional chat](#optional-chat). The [portable](#portable-windows-updates) and [installed](#windows-installation-and-automatic-updates) Windows updaters contact GitHub separately unless disabled. Outside the vault the editor stores recovery copies, the path of the last folder, the theme, the graph settings, when to ask for a GitHub star, and the tabs open in each one with your place in each note, in `%APPDATA%\Bloodsidian`. The settings in `.obsidian` are read and never written, and which plugins you turned on is kept in `%APPDATA%\Bloodsidian` too.
 
 ## Limits
 
@@ -308,7 +308,7 @@ Only `http` and `https` links open, in your browser. `javascript:`, `file:` and 
 - Formulas cover the everyday part of TeX, not all of it.
 - Changes made by other programs are read when the window gets the focus back, or with `F5`. Saving checks the file on disk every time.
 - Reading a large folder again and opening very large pictures happen on the window's thread, so it can pause for a moment.
-- The graph draws up to a few thousand links one by one. In a larger vault it draws a sample of them, and all the links of the point under the pointer.
+- The graph draws up to a few thousand links one by one. In a larger vault it draws a sample of them, and all the links of the selected point. Graph export is SVG and JSON; there is no PNG export yet.
 - Windows x64 is the build in daily use. The Linux and macOS builds are experimental.
 - Blood itself is before 1.0 and calls its Windows UI experimental.
 

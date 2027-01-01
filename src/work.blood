@@ -130,6 +130,29 @@ priv fn keep_theme(light: bool) needs { std.sys.Fs, std.sys.Env } {
     } catch { std.sys.IoError { .. } => return }
 }
 
+priv fn graph_settings_file() -> str needs { std.sys.Env } {
+    let dir = std.sys.config_dir() ?? ""
+    if dir.is_empty() { return "" }
+    std.path.join(std.path.join(dir, "Bloodsidian"), "graph-settings.txt")
+}
+
+/// The graph settings from the last visit, or GraphMD's defaults.
+pub fn graph_settings_kept() -> vault.graph.Settings needs { std.sys.Fs, std.sys.Env } {
+    let file = graph_settings_file()
+    if file.is_empty() { return vault.graph.Settings {} }
+    let data = std.sys.Fs.read_regular_bounded(file, 4096) catch { std.sys.IoError { .. } => return vault.graph.Settings {} }
+    vault.graph.Settings.decode(std.text.from_utf8_lossy(data.view_of()))
+}
+
+priv fn keep_graph_settings(text: str) needs { std.sys.Fs, std.sys.Env } {
+    let file = graph_settings_file()
+    if file.is_empty() { return }
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(file) ?? "")?
+        std.sys.Fs.write_atomic(file, std.bytes.of_str(text))?
+    } catch { std.sys.IoError { .. } => return }
+}
+
 priv fn star_file() -> str needs { std.sys.Env } {
     let dir = std.sys.config_dir() ?? ""
     if dir.is_empty() { return "" }
@@ -394,6 +417,15 @@ priv fn one(mut s: vault.app.State, move job: vault.app.Job, host: u64) needs { 
     match job {
         .Toggle(id) => toggle_plugin(mut s, id)
         .Theme => keep_theme(s.light)
+        .GraphSettings(text) => keep_graph_settings(text)
+        .GraphExport { name, text } => {
+            if s.root.is_empty() { s.say("Open a folder before exporting the graph", true); return }
+            let file = std.path.join(s.root, name)
+            try {
+                std.sys.Fs.write_atomic(file, std.bytes.of_str(text))?
+                s.say("Exported $name to the vault folder")
+            } catch { std.sys.IoError { kind, path: _ } => s.say("The graph could not be exported: $kind", true) }
+        }
         .Star(reply) => star(mut s, reply)
         .Plugin { id, command } => run_plugin(mut s, id, command)
         .PickFolder => {

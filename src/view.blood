@@ -256,6 +256,7 @@ priv fn keys(s: vault.app.State, mut v: ui.View<vault.app.Msg>) {
     v.key(.Char('r'), ctrl, .Rescan)
     v.key(.Char('\\'), ctrl, .ToggleSide)
     v.key(.Char('g'), ctrl, .ToggleGraph)
+    if s.graph is .Some(_) { v.key(.Char('g'), both, .GraphControl { action: vault.graph.ACT_PANEL, arg: 0 }) }
     v.key(.Char('j'), both, .ToggleChat)
     if !s.tabs.is_empty() && s.tabs[s.active].canvas is .Some(_) && s.palette is .None && s.dialog is .None {
         v.key(.Char('v'), ctrl, .CanvasPaste)
@@ -607,15 +608,15 @@ priv const DOTS_PER_CANVAS: u64 = 256
 priv const CANVASES: u64 = 12
 
 /// Draws the dots the rectangles had no room for, as strokes of no length with round ends.
-priv fn more_dots(mut v: ui.View<vault.app.Msg>, spare: Vec<(f32, f32, f32)>, ink: ui.Color, w: f32, h: f32) {
+priv fn more_dots(mut v: ui.View<vault.app.Msg>, spare: Vec<(f32, f32, f32, u32)>, w: f32, h: f32) {
     let n = std.num.min((spare.len() + DOTS_PER_CANVAS - 1) / DOTS_PER_CANVAS, CANVASES)
     for k in 0..n {
         let from = k * DOTS_PER_CANVAS
         let to = std.num.min(from + DOTS_PER_CANVAS, spare.len())
         v.canvas("dots$k", ui.Size { w, h }, { mut c, _t =>
             for i in from..to {
-                let (x, y, r) = spare[i]
-                c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + 0.01, y), ui.canvas.StrokeStyle { width: r * 2.0, ink, caps: 3 })
+                let (x, y, r, color) = spare[i]
+                c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + 0.01, y), ui.canvas.StrokeStyle { width: r * 2.0, ink: rgb(color), caps: 3 })
             }
         })
     }
@@ -791,86 +792,422 @@ priv fn canvas_pane(th: Look, s: vault.app.State, tab: u64, mut v: ui.View<vault
     } }
 }
 
-/// The graph of the vault: drag to move, wheel to zoom, click a point to open its note.
+/// One line of text at a chosen opacity, for fading graph labels.
+priv fn put_alpha(th: Look, mut v: ui.View<vault.app.Msg>, text: str, x: f32, mid: f32, w: f32, size: f32, face: u8, color: u32, alpha: f32) {
+    let h = size * 1.4
+    let _ = v.paint_text(text, ui.PaintText { at: ui.Rect.new(x, mid - h / 2.0, w + 8.0, h), color: tint(th, color, alpha), font: ui.Font.sized(size, face) })
+}
+
+/// A small graph button at an absolute place in the pane.
+priv fn graph_button(th: Look, mut v: ui.View<vault.app.Msg>, key: u64, label: str, x: f32, y: f32, w: f32, on: bool, move msg: vault.app.Msg) {
+    v.col_ix(key, ui.Box { w: fixed(x + w), h: fixed(y + 30.0), pad: ui.Insets { left: x, top: y } }) { mut v =>
+        choice(th, mut v, "b", label, w, 30.0, on, move msg)
+    }
+}
+
+/// A toggle row inside the graph panel.
+priv fn graph_toggle(th: Look, mut v: ui.View<vault.app.Msg>, key: str, label: str, w: f32, on: bool, move msg: vault.app.Msg) {
+    v.row(key, ui.Box { w: fixed(w), h: fixed(24.0), align: .Center, gap: 6.0 }) { mut v =>
+        let shown = fit(mut v, label, w - 34.0, 12.5, 0)
+        v.col("label", ui.Box { w: fixed(w - 34.0), h: .Fill }) { mut v =>
+            put(mut v, shown, 0.0, 12.0, w - 34.0, 12.5, 0, if on { th.text } else { th.soft })
+        }
+        choice(th, mut v, "pick", if on { "On" } else { "Off" }, 28.0, 22.0, on, move msg)
+    }
+}
+
+/// A cycle button row inside the graph panel: name on the left, value as the button.
+priv fn graph_cycle(th: Look, mut v: ui.View<vault.app.Msg>, key: str, label: str, value: str, w: f32, move msg: vault.app.Msg) {
+    v.row(key, ui.Box { w: fixed(w), h: fixed(24.0), align: .Center, gap: 6.0 }) { mut v =>
+        let shown = fit(mut v, label, w - 104.0, 12.5, 0)
+        v.col("label", ui.Box { w: fixed(w - 104.0), h: .Fill }) { mut v =>
+            put(mut v, shown, 0.0, 12.0, w - 104.0, 12.5, 0, th.soft)
+        }
+        choice(th, mut v, "pick", value, 98.0, 22.0, false, move msg)
+    }
+}
+
+/// A setting row with minus and plus, after GraphMD's sliders.
+priv fn graph_setting(th: Look, mut v: ui.View<vault.app.Msg>, key: str, label: str, value: str, w: f32, row: u64) {
+    v.row(key, ui.Box { w: fixed(w), h: fixed(24.0), align: .Center, gap: 4.0 }) { mut v =>
+        let shown = fit(mut v, label, w - 108.0, 12.5, 0)
+        v.col("label", ui.Box { w: fixed(w - 108.0), h: .Fill }) { mut v =>
+            put(mut v, shown, 0.0, 12.0, w - 108.0, 12.5, 0, th.soft)
+        }
+        choice(th, mut v, "down", "-", 24.0, 22.0, false, .GraphControl { action: vault.graph.ACT_SETTING, arg: row * 2 })
+        v.col("value", ui.Box { w: fixed(48.0), h: .Fill }) { mut v =>
+            let tw = v.measure_text(value, ui.Font.sized(12.0, 1))
+            put(mut v, value, (48.0 - tw) / 2.0, 12.0, tw, 12.0, 1, th.text)
+        }
+        choice(th, mut v, "up", "+", 24.0, 22.0, false, .GraphControl { action: vault.graph.ACT_SETTING, arg: row * 2 + 1 })
+    }
+}
+
+/// Two decimals for a setting value, without trailing noise.
+priv fn setting_text(value: f32) -> str {
+    let scaled = (value * 100.0).round().to_i64()
+    let whole = scaled / 100
+    let part = scaled % 100
+    let sign = if scaled < 0 && whole == 0 { "-" } else { "" }
+    let frac = if part < 0 { -part } else { part }
+    if frac == 0 { "$sign$whole" } else if frac % 10 == 0 { "$sign$whole.${frac / 10}" } else if frac < 10 { "$sign$whole.0$frac" } else { "$sign$whole.$frac" }
+}
+
+/// The colour a graph point is filled with.
+priv fn graph_ink(th: Look, g: vault.graph.Graph, i: u64) -> u32 {
+    if g.kind[i] == vault.graph.TAG {
+        if th.light { 0xffffff } else { 0xf4f4f5 }
+    } else if g.settings.color_mode == vault.graph.PLAIN {
+        if g.orphan[i] { th.orphan } else { th.dot }
+    } else if g.settings.color_mode == vault.graph.BY_COMMUNITY {
+        vault.graph.palette(g.community[i].to_u64())
+    } else if g.orphan[i] && !g.only_orphans {
+        th.orphan
+    } else {
+        vault.graph.palette(g.group[i].to_u64())
+    }
+}
+
+/// The ring colour: tags and community colouring carry their group on the ring.
+priv fn graph_ring(th: Look, g: vault.graph.Graph, i: u64) -> u32 {
+    if g.settings.color_mode == vault.graph.BY_COMMUNITY {
+        vault.graph.palette(g.community[i].to_u64())
+    } else if g.kind[i] == vault.graph.TAG {
+        vault.graph.palette(g.group[i].to_u64())
+    } else {
+        graph_ink(th, g, i)
+    }
+}
+
+/// The graph panel: explore filters on the left, display and forces on the right.
+priv fn graph_panel(th: Look, g: vault.graph.Graph, mut v: ui.View<vault.app.Msg>, w: f32, h: f32) {
+    let panel_w = std.num.min(vault.graph.PANEL_W, w - 24.0)
+    let panel_h = std.num.min(vault.graph.PANEL_H, h - 70.0)
+    let x = w - panel_w - 12.0
+    let y = 58.0
+    let style = v.style(ui.Style {
+        radius: 10.0, bg: .Some(tint(th, th.surface, 0.94)), border: .Some(rgb(th.edge)), border_w: 1.0
+        clip_children: true, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.35
+    })
+    v.col_ix(900000, ui.Box { w: fixed(x + panel_w), h: fixed(y + panel_h), pad: ui.Insets { left: x, top: y } }) { mut v =>
+        v.col("panel", ui.Box { w: fixed(panel_w), h: fixed(panel_h), pad: ui.Insets.all(10.0), gap: 4.0, style }) { mut v =>
+            v.row("head", ui.Box { w: .Fill, h: fixed(24.0), align: .Center }) { mut v =>
+                v.col("title", ui.Box { w: fixed(std.num.max(panel_w - 220.0, 40.0)), h: .Fill }) { mut v =>
+                    put(mut v, "Graph", 0.0, 12.0, std.num.max(panel_w - 220.0, 40.0), 14.0, 2, th.text)
+                }
+                v.space()
+                choice(th, mut v, "svg", "Export SVG", 86.0, 24.0, false, .GraphExport(true))
+                v.spacer("gap", fixed(6.0), fixed(1.0))
+                choice(th, mut v, "json", "Export JSON", 92.0, 24.0, false, .GraphExport(false))
+            }
+            let col_w = (panel_w - 36.0) / 2.0
+            v.row("cols", ui.Box { w: .Fill, h: fixed(panel_h - 58.0), gap: 12.0 }) { mut v =>
+                v.col("explore", ui.Box { w: fixed(col_w), h: .Fill, gap: 2.0 }) { mut v =>
+                    v.col("explore-head", ui.Box { w: fixed(col_w), h: fixed(20.0) }) { mut v =>
+                        put(mut v, "Explore", 0.0, 10.0, col_w, 12.0, 2, th.muted)
+                    }
+                    graph_toggle(th, mut v, "tags", "Tag points", col_w, g.settings.show_tags, .GraphControl { action: vault.graph.ACT_TAGS, arg: 0 })
+                    graph_toggle(th, mut v, "orphans", "Orphan notes", col_w, g.settings.show_orphans, .GraphControl { action: vault.graph.ACT_ORPHANS, arg: 0 })
+                    graph_toggle(th, mut v, "only", "Only orphans", col_w, g.only_orphans, .GraphControl { action: vault.graph.ACT_ONLY_ORPHANS, arg: 0 })
+                    let color_name: str = match g.settings.color_mode {
+                        vault.graph.BY_COMMUNITY => "Community"
+                        vault.graph.PLAIN => "Plain"
+                        _ => "Folder / tag"
+                    }
+                    graph_cycle(th, mut v, "color", "Colour", color_name, col_w, .GraphControl { action: vault.graph.ACT_COLOR, arg: 0 })
+                    let local_name: str = if g.local_depth == 0 { "Off" } else { "Depth ${g.local_depth}" }
+                    graph_cycle(th, mut v, "local", "Local graph", local_name, col_w, .GraphControl { action: vault.graph.ACT_LOCAL, arg: 0 })
+                    let isolate_name: str = if g.isolate_community == vault.graph.NONE { "Off" } else { "Community ${g.isolate_community + 1}" }
+                    graph_cycle(th, mut v, "isolate", "Isolate", isolate_name, col_w, .GraphControl { action: vault.graph.ACT_ISOLATE, arg: 0 })
+                    let timeline_name: str = if g.timeline_days == 0 { "All time" } else { "${g.timeline_days} days" }
+                    graph_cycle(th, mut v, "timeline", "Timeline", timeline_name, col_w, .GraphControl { action: vault.graph.ACT_TIMELINE, arg: 0 })
+                    v.row("clear", ui.Box { w: fixed(col_w), h: fixed(24.0), align: .Center }) { mut v =>
+                        choice(th, mut v, "pick", "Clear filters", col_w, 22.0, false, .GraphControl { action: vault.graph.ACT_CLEAR, arg: 0 })
+                    }
+                }
+                v.col("forces", ui.Box { w: fixed(col_w), h: .Fill, gap: 2.0 }) { mut v =>
+                    v.col("forces-head", ui.Box { w: fixed(col_w), h: fixed(20.0) }) { mut v =>
+                        put(mut v, "Display and forces", 0.0, 10.0, col_w, 12.0, 2, th.muted)
+                    }
+                    graph_setting(th, mut v, "node", "Node size", setting_text(g.settings.node_size), col_w, vault.graph.SET_NODE)
+                    graph_setting(th, mut v, "text", "Text size", setting_text(g.settings.text_size), col_w, vault.graph.SET_TEXT)
+                    graph_setting(th, mut v, "fade", "Text fade", setting_text(g.settings.text_fade), col_w, vault.graph.SET_FADE)
+                    graph_setting(th, mut v, "linkw", "Link width", setting_text(g.settings.link_thickness), col_w, vault.graph.SET_LINK_W)
+                    graph_setting(th, mut v, "center", "Center force", setting_text(g.settings.center_force), col_w, vault.graph.SET_CENTER)
+                    graph_setting(th, mut v, "repel", "Repel force", setting_text(g.settings.repel_force), col_w, vault.graph.SET_REPEL)
+                    graph_setting(th, mut v, "linkf", "Link force", setting_text(g.settings.link_force), col_w, vault.graph.SET_LINK_F)
+                    graph_setting(th, mut v, "linkd", "Link distance", setting_text(g.settings.link_distance), col_w, vault.graph.SET_LINK_D)
+                }
+            }
+        }
+    }
+}
+
+/// The legend: folder groups, or communities in community colour mode. Clicking a row
+/// isolates it; clicking again shows everything.
+priv fn graph_legend(th: Look, g: vault.graph.Graph, mut v: ui.View<vault.app.Msg>, w: f32, h: f32) {
+    let by_community = g.settings.color_mode == vault.graph.BY_COMMUNITY
+    let order = if by_community { g.community_order() } else { g.group_order() }
+    let rows = std.num.min(order.len(), 8)
+    if rows == 0 { return }
+    let box_w = 232.0
+    let box_h = 30.0 + rows.to_f32() * 22.0
+    let x = 12.0
+    let y = h - box_h - 12.0
+    let style = v.style(ui.Style {
+        radius: 10.0, bg: .Some(tint(th, th.surface, 0.88)), border: .Some(rgb(th.edge)), border_w: 1.0
+        clip_children: true
+    })
+    v.col_ix(900100, ui.Box { w: fixed(x + box_w), h: fixed(y + box_h), pad: ui.Insets { left: x, top: y } }) { mut v =>
+        v.col("legend", ui.Box { w: fixed(box_w), h: fixed(box_h), pad: ui.Insets.all(10.0), gap: 0.0, style }) { mut v =>
+            v.col("head", ui.Box { w: fixed(box_w - 20.0), h: fixed(20.0) }) { mut v =>
+                put(mut v, if by_community { "Communities" } else { "Folders" }, 0.0, 10.0, box_w - 20.0, 12.0, 2, th.muted)
+            }
+            for r in 0..rows {
+                let id = order[r]
+                let name: str = if by_community { "Community ${id + 1}" } else { g.groups[id.to_u64()].clone() }
+                let count = if by_community { g.community_count(id) } else { g.group_count(id) }
+                let on = if by_community { g.isolate_community == id } else { g.isolate_group == id }
+                let base = if on { press(th, 5.0, .Some(rgb(th.raised))) } else { press(th, 5.0) }
+                let row_style = v.style(base)
+                v.row_ix(r, ui.Box { w: fixed(box_w - 20.0), h: fixed(22.0), align: .Center, gap: 7.0, style: row_style }) { mut v =>
+                    v.col("dot", ui.Box { w: fixed(10.0), h: .Fill }) { mut v =>
+                        fill(mut v, 1.0, 7.0, 8.0, 8.0, rgb(vault.graph.palette(id.to_u64())), 4.0)
+                    }
+                    let shown = fit(mut v, name, box_w - 86.0, 12.0, 0)
+                    v.col("name", ui.Box { w: fixed(box_w - 86.0), h: .Fill }) { mut v =>
+                        put(mut v, shown, 0.0, 11.0, box_w - 86.0, 12.0, 0, if on { th.text } else { th.soft })
+                    }
+                    v.col("count", ui.Box { w: fixed(42.0), h: .Fill }) { mut v =>
+                        let text = grouped(count)
+                        let tw = v.measure_text(text, ui.Font.sized(11.5, 0))
+                        put(mut v, text, 42.0 - tw, 11.0, tw, 11.5, 0, th.muted)
+                    }
+                }
+                if by_community {
+                    v.on_click(.GraphControl { action: vault.graph.ACT_COMMUNITY, arg: id.to_u64() })
+                } else {
+                    v.on_click(.GraphControl { action: vault.graph.ACT_GROUP, arg: id.to_u64() })
+                }
+                v.describe_click_label("Isolate $name")
+            }
+        }
+    }
+}
+
+/// Details of the selected point, with the actions GraphMD offers on selection.
+priv fn graph_details(th: Look, g: vault.graph.Graph, mut v: ui.View<vault.app.Msg>, w: f32, h: f32) {
+    if g.selected == vault.graph.NONE || g.selected.to_u64() >= g.len() { return }
+    let i = g.selected.to_u64()
+    let box_w = std.num.min(312.0, w - 24.0)
+    let box_h = 144.0
+    let x = 12.0
+    let y = h - box_h - 12.0
+    let style = v.style(ui.Style {
+        radius: 10.0, bg: .Some(tint(th, th.surface, 0.94)), border: .Some(rgb(th.edge)), border_w: 1.0
+        clip_children: true, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.35
+    })
+    v.col_ix(900200, ui.Box { w: fixed(x + box_w), h: fixed(y + box_h), pad: ui.Insets { left: x, top: y } }) { mut v =>
+        v.col("details", ui.Box { w: fixed(box_w), h: fixed(box_h), pad: ui.Insets.all(12.0), gap: 4.0, style }) { mut v =>
+            v.row("head", ui.Box { w: .Fill, h: fixed(24.0), align: .Center, gap: 8.0 }) { mut v =>
+                v.col("dot", ui.Box { w: fixed(14.0), h: .Fill }) { mut v =>
+                    fill(mut v, 0.0, 5.0, 14.0, 14.0, rgb(graph_ring(th, g, i)), 7.0)
+                    fill(mut v, 2.0, 7.0, 10.0, 10.0, rgb(graph_ink(th, g, i)), 5.0)
+                }
+                let name = fit(mut v, g.label[i], box_w - 70.0, 14.0, 2)
+                v.col("name", ui.Box { w: fixed(box_w - 70.0), h: .Fill }) { mut v =>
+                    put(mut v, name, 0.0, 12.0, box_w - 70.0, 14.0, 2, th.text)
+                }
+                choice(th, mut v, "close", "x", 24.0, 24.0, false, .GraphControl { action: vault.graph.ACT_DESELECT, arg: 0 })
+            }
+            let kind_name: str = if g.kind[i] == vault.graph.TAG { "Tag" } else { "Note" }
+            let group_name: str = if g.kind[i] == vault.graph.TAG { g.detail[i].clone() } else if g.group[i].to_u64() < g.groups.len() { g.groups[g.group[i].to_u64()].clone() } else { "" }
+            let meta = "$kind_name - ${g.degree[i]} links - community ${g.community[i] + 1}"
+            v.col("meta", ui.Box { w: fixed(box_w - 24.0), h: fixed(18.0) }) { mut v =>
+                put(mut v, fit(mut v, meta, box_w - 24.0, 12.0, 0), 0.0, 9.0, box_w - 24.0, 12.0, 0, th.soft)
+            }
+            let where = if g.kind[i] == vault.graph.TAG { "#${g.detail[i]}" } else { g.detail[i].clone() }
+            v.col("where", ui.Box { w: fixed(box_w - 24.0), h: fixed(18.0) }) { mut v =>
+                put(mut v, fit(mut v, where, box_w - 24.0, 12.0, 0), 0.0, 9.0, box_w - 24.0, 12.0, 0, th.muted)
+            }
+            let _ = group_name
+            v.row("actions", ui.Box { w: .Fill, h: fixed(30.0), align: .Center, gap: 6.0 }) { mut v =>
+                if g.kind[i] == vault.graph.NOTE {
+                    choice(th, mut v, "open", "Open", 64.0, 28.0, false, .GraphOpenSelected)
+                }
+                let local_name: str = if g.local_depth == 0 { "Local" } else { "Local ${g.local_depth}" }
+                choice(th, mut v, "local", local_name, 76.0, 28.0, g.local_depth > 0, .GraphControl { action: vault.graph.ACT_LOCAL, arg: 0 })
+                choice(th, mut v, "isolate", "Isolate", 76.0, 28.0, g.isolate_community == g.community[i], .GraphControl { action: vault.graph.ACT_ISOLATE, arg: 0 })
+            }
+        }
+    }
+}
+
+/// The graph of the vault, after GraphMD: notes and tags placed by Barnes-Hut forces,
+/// coloured by folder, tag or community, with search, local depth, orphan, timeline
+/// and isolation filters, a settings panel, legend, details and SVG/JSON export.
+/// Drag a point to move it, drag space to pan, wheel to zoom, click to select and
+/// double-click a note to open it. Hover only brightens the one point.
 priv fn graph_pane(th: Look, s: vault.app.State, g: vault.graph.Graph, mut v: ui.View<vault.app.Msg>) {
     let (w, h) = s.graph_size()
     let clip = v.style(ui.Style { clip_children: true })
     v.stack("graph", ui.Box { w: .Fill, h: fixed(h), style: clip }) { mut v =>
-        let n = std.num.min(g.len(), s.ix.len())
+        fill(mut v, 0.0, 0.0, w, h, rgb(th.back))
+        let glow = std.num.max(w, h) * 0.72
+        fill(mut v, w / 2.0 - glow / 2.0, h / 2.0 - glow / 2.0, glow, glow, tint(th, th.wash, 0.035), glow / 2.0)
+        let n = g.len()
         let active = if s.tabs.is_empty() { vault.graph.NONE } else { s.ix.find_path(s.tabs[s.active].path) ?? vault.graph.NONE }
         let hover = g.hover
-        // What the pointer is on, and every note one link away from it.
+        let selected = g.selected
+        // The selected point and its neighbours stay lit; the rest dims.
         let near: std.Set<u64> = std.Set.new()
+        if selected != vault.graph.NONE && selected.to_u64() < n {
+            let _ = near.insert(selected.to_u64())
+            for other in g.neighbors[selected.to_u64()] { let _ = near.insert(other.to_u64()) }
+        }
+        let focusing = selected != vault.graph.NONE
         let tris: Vec<ui.engine.TriInst> = []
         let lit: Vec<ui.engine.TriInst> = []
-        let thin = std.num.max(std.num.min(0.5 * g.zoom, 1.1), 0.45)
-        let faint = tint(th, 0xaab0bb, if g.edges.len() > 4000 { 0.13 } else { 0.24 })
-        let strong = tint(th, th.red, 0.85)
-        // Two triangles a line while they fit, then one, then only every few lines.
-        let halves = g.edges.len() <= TRIS_SHOWN / 2 - 200
-        let skip = if halves { 1 } else { (g.edges.len() + TRIS_SHOWN - 401) / (TRIS_SHOWN - 400) }
+        let thin = std.num.max(std.num.min(0.55 * g.zoom, 1.2), 0.4) * g.settings.link_thickness
+        let visible_edges = g.visible_edges()
+        let halves = visible_edges <= TRIS_SHOWN / 2 - 200
+        let skip = if halves { 1 } else { (visible_edges + TRIS_SHOWN - 401) / (TRIS_SHOWN - 400) }
+        let drawn_edges: u64 = 0
         for e in 0..g.edges.len() {
-            let (a, b) = g.edges[e]
+            let (a, b, kind) = g.edges[e]
             let i = a.to_u64()
             let j = b.to_u64()
-            if i >= n || j >= n { continue }
-            let hot = a == hover || b == hover
-            if !hot && e % skip != 0 { continue }
+            if i >= n || j >= n || !g.visible[i] || !g.visible[j] { continue }
+            let hot = focusing && (a == selected || b == selected)
+            if !hot && drawn_edges % skip != 0 { drawn_edges += 1; continue }
+            drawn_edges += 1
             let (ax, ay) = g.screen(i, w, h)
             let (bx, by) = g.screen(j, w, h)
             if (ax < 0.0 && bx < 0.0) || (ax > w && bx > w) || (ay < 0.0 && by < 0.0) || (ay > h && by > h) { continue }
             if hot {
-                let _ = near.insert(if a == hover { j } else { i })
-                if lit.len() < 300 { segment(mut lit, ax, ay, bx, by, thin + 0.4, strong) }
-            } else if halves {
-                segment(mut tris, ax, ay, bx, by, thin, faint)
+                if lit.len() < 600 { segment(mut lit, ax, ay, bx, by, thin + 0.45, tint(th, th.red, 0.9)) }
             } else {
-                tri(mut tris, ax - thin, ay, ax + thin, ay, bx, by, faint)
+                let base_alpha = if focusing { 0.05 } else if visible_edges > 4000 { 0.13 } else { 0.26 }
+                let ink = if kind == vault.graph.TAG_EDGE { tint(th, 0x8a5cf6, base_alpha + 0.08) } else { tint(th, 0xaab0bb, base_alpha) }
+                if halves {
+                    segment(mut tris, ax, ay, bx, by, thin, ink)
+                } else {
+                    tri(mut tris, ax - thin, ay, ax + thin, ay, bx, by, ink)
+                }
             }
         }
         v.tris(tris.view_of())
         v.tris(lit.view_of())
-        put(mut v, "${grouped(n)} notes, ${grouped(g.edges.len())} links", 16.0, 18.0, 260.0, 12.5, 1, th.soft)
-        put(mut v, "Drag to move, wheel to zoom, click to open", 16.0, h - 16.0, 320.0, 12.0, 0, th.muted)
-        let plain = rgb(th.dot)
         let drawn: u64 = 0
-        let spare: Vec<(f32, f32, f32)> = []
-        let most = 0.0
-        for i in 0..n { most = std.num.max(most, g.degree[i].to_f32()) }
-        let hub = std.num.max(most / 3.0, 8.0)
+        let spare: Vec<(f32, f32, f32, u32)> = []
         for i in 0..n {
+            if !g.visible[i] { continue }
             let (x, y) = g.screen(i, w, h)
             let r = g.radius(i)
-            if x < -r || y < -r || x > w + r || y > h + r { continue }
+            if x < -r - 6.0 || y < -r - 6.0 || x > w + r + 6.0 || y > h + r + 6.0 { continue }
             let id = i.to_u32()
-            let special = id == active || id == hover || near.contains(i)
-            if !special && drawn >= RECTS_SHOWN { spare.push((x, y, r)); continue }
-            let ink = if id == active { rgb(th.red) }
-                else if id == hover { rgb(th.text) }
-                else if near.contains(i) { rgb(th.link) }
-                else if g.degree[i] == 0 { rgb(th.orphan) }
-                else { plain }
-            if id == active { fill(mut v, x - r - 4.0, y - r - 4.0, r * 2.0 + 8.0, r * 2.0 + 8.0, tint(th, th.red, 0.3), r + 4.0) }
-            fill(mut v, x - r, y - r, r * 2.0, r * 2.0, ink, r)
+            let special = id == active || id == hover || id == selected || near.contains(i)
+            let dim = focusing && !near.contains(i)
+            let ink = graph_ink(th, g, i)
+            if !special && drawn >= RECTS_SHOWN { spare.push((x, y, r, ink)); continue }
+            if id == active || id == selected {
+                fill(mut v, x - r - 4.0, y - r - 4.0, r * 2.0 + 8.0, r * 2.0 + 8.0, tint(th, th.red, if id == selected { 0.34 } else { 0.22 }), r + 4.0)
+            }
+            let ring = graph_ring(th, g, i)
+            if ring != ink || id == hover {
+                fill(mut v, x - r - 1.4, y - r - 1.4, r * 2.0 + 2.8, r * 2.0 + 2.8, tint(th, if id == hover { th.text } else { ring }, if dim { 0.16 } else { 0.95 }), r + 1.4)
+            }
+            fill(mut v, x - r, y - r, r * 2.0, r * 2.0, tint(th, ink, if dim { 0.16 } else { 1.0 }), r)
             drawn += 1
         }
-        more_dots(mut v, spare, plain, w, h)
-        // Names: the big hubs, what is under the pointer and around it, and all of them up close.
+        more_dots(mut v, spare, w, h)
+        // Names: chosen, hovered, active and neighbouring points first, then tags and
+        // hubs, then the rest as the text fade allows. Overlapping names are skipped.
+        let label_size = 11.5 * g.settings.text_size
         let named: u64 = 0
-        for i in 0..n {
-            let id = i.to_u32()
-            let wanted = id == hover || id == active || near.contains(i) || g.zoom >= 1.25 || n <= 80 || (n <= 1500 && g.degree[i].to_f32() >= hub)
-            if !wanted || named >= 70 { continue }
-            let (x, y) = g.screen(i, w, h)
-            if x < 0.0 || y < 0.0 || x > w - 20.0 || y > h - 8.0 { continue }
-            let name = s.ix.notes[i].name.clone()
-            let ink = if id == hover || id == active { th.text } else { th.soft }
-            put(mut v, name, x + g.radius(i) + 4.0, y, 180.0, 11.5, 0, ink)
-            named += 1
+        let rects: Vec<(f32, f32, f32, f32)> = []
+        let most = 0.0
+        for i in 0..n { if g.visible[i] { most = std.num.max(most, g.degree[i].to_f32()) } }
+        let hub = std.num.max(most / 3.0, 8.0)
+        for pass in 0..3 {
+            for i in 0..n {
+                if named >= 110 || !g.visible[i] { continue }
+                let id = i.to_u32()
+                let special = id == hover || id == selected || id == active || near.contains(i)
+                let alpha = g.label_alpha(i)
+                let wanted = match pass {
+                    0 => special
+                    1 => g.kind[i] == vault.graph.TAG || g.degree[i].to_f32() >= hub
+                    _ => alpha > 0.03
+                }
+                if !wanted { continue }
+                if pass > 0 && alpha <= 0.03 && !special { continue }
+                let (x, y) = g.screen(i, w, h)
+                if x < -40.0 || y < 0.0 || x > w + 40.0 || y > h - 8.0 { continue }
+                let name = fit(mut v, g.label[i], 180.0, label_size, if g.kind[i] == vault.graph.TAG { 1 } else { 0 })
+                let tw = v.measure_text(name, ui.Font.sized(label_size, if g.kind[i] == vault.graph.TAG { 1 } else { 0 }))
+                let r = g.radius(i)
+                let lx = if x + r + 4.0 + tw > w - 8.0 { x - r - 4.0 - tw } else { x + r + 4.0 }
+                let ly = y - label_size * 0.7
+                let overlaps = false
+                if !special {
+                    for (rx, ry, rw, rh) in rects {
+                        if lx < rx + rw && lx + tw > rx && ly < ry + rh && ly + label_size * 1.4 > ry { overlaps = true }
+                    }
+                }
+                if overlaps { continue }
+                rects.push((lx, ly, tw, label_size * 1.4))
+                let ink = if id == hover || id == selected || id == active { th.text } else { th.soft }
+                let shown_alpha = if special { 1.0 } else { std.num.max(alpha, if pass == 1 { 0.55 } else { 0.0 }) }
+                if focusing && !near.contains(i) { shown_alpha = shown_alpha * 0.25 }
+                put_alpha(th, mut v, name, lx, y, tw, label_size, if g.kind[i] == vault.graph.TAG { 1 } else { 0 }, ink, shown_alpha)
+                named += 1
+            }
+        }
+        if g.visible_total == 0 {
+            let text = "Nothing matches the graph filters"
+            let tw = v.measure_text(text, ui.Font.sized(14.0, 0))
+            put(mut v, text, (w - tw) / 2.0, h / 2.0, tw, 14.0, 0, th.muted)
+        }
+        // Search and counts, top left.
+        let search_w = std.num.min(300.0, std.num.max(w - 286.0, 140.0))
+        v.col_ix(900300, ui.Box { w: fixed(search_w + 12.0), h: fixed(46.0), pad: ui.Insets { left: 12.0, top: 12.0 } }) { mut v =>
+            let style = v.style(field_style(th))
+            v.field("graph-query", "Filter graph", g.query, ui.FieldSpec { w: fixed(search_w), h: fixed(34.0), style }, { move t => .GraphQuery(t) })
+            v.on_key(.Escape, ui.Mods {}, .Escape)
+        }
+        let counts = "${grouped(g.visible_total)} shown - ${grouped(g.note_count)} notes - ${grouped(g.tag_count)} tags - ${grouped(visible_edges)} links - ${grouped(g.communities)} communities - ${grouped(g.orphan_count())} orphans"
+        put(mut v, counts, 16.0, 62.0, std.num.min(w - 32.0, 560.0), 12.0, 0, th.muted)
+        let filters = ""
+        if !g.query.is_empty() { filters.push("search \"${g.query}\"  ") }
+        if g.local_depth > 0 { filters.push("local depth ${g.local_depth}  ") }
+        if g.isolate_community != vault.graph.NONE { filters.push("community ${g.isolate_community + 1}  ") }
+        if g.isolate_group != vault.graph.NONE && g.isolate_group.to_u64() < g.groups.len() { filters.push("${g.groups[g.isolate_group.to_u64()]}  ") }
+        if g.only_orphans { filters.push("only orphans  ") }
+        if g.timeline_days > 0 { filters.push("last ${g.timeline_days} days  ") }
+        if !filters.is_empty() {
+            put(mut v, fit(mut v, filters, std.num.min(w - 32.0, 560.0), 12.0, 1), 16.0, 80.0, std.num.min(w - 32.0, 560.0), 12.0, 1, th.link)
+        }
+        // Top right controls.
+        let controls_w = 238.0
+        let controls_x = w - controls_w - 12.0
+        graph_button(th, mut v, 900400, "Fit", controls_x, 12.0, 56.0, false, .GraphControl { action: vault.graph.ACT_FIT, arg: 0 })
+        graph_button(th, mut v, 900401, "Reheat", controls_x + 62.0, 12.0, 72.0, false, .GraphControl { action: vault.graph.ACT_REHEAT, arg: 0 })
+        graph_button(th, mut v, 900402, "Settings", controls_x + 140.0, 12.0, 98.0, g.panel, .GraphControl { action: vault.graph.ACT_PANEL, arg: 0 })
+        if g.panel { graph_panel(th, g, mut v, w, h) }
+        if selected != vault.graph.NONE {
+            graph_details(th, g, mut v, w, h)
+        } else {
+            graph_legend(th, g, mut v, w, h)
+        }
+        let hint = "Drag a point or space - wheel zooms - click selects - double-click opens"
+        let hw = v.measure_text(hint, ui.Font.sized(12.0, 0))
+        if w > hw + 280.0 {
+            put(mut v, hint, w - hw - 16.0, h - 16.0, hw, 12.0, 0, th.muted)
         }
     }
     v.on_input { move e => match e.kind {
-        .Down { button: .Left, clicks: _ } => .Send(.GraphPress { x: e.x, y: e.y })
+        .Down { button: .Left, clicks } => .Send(.GraphPress { x: e.x, y: e.y, clicks })
         .Move => .Send(.GraphMove { x: e.x, y: e.y })
         .Up { button: _ } => .Send(.GraphRelease { x: e.x, y: e.y })
         .Wheel { dx: _, dy, precise: _ } => .Send(.GraphWheel { x: e.x, y: e.y, by: dy })

@@ -175,10 +175,14 @@ pub enum Msg {
     Pointer { shape: u8 }
     /// Show the picture uploaded as `slot` over the whole window.
     Zoom { slot: u64 }
-    GraphPress { x: f32, y: f32 }
+    GraphPress { x: f32, y: f32, clicks: u32 }
     GraphMove { x: f32, y: f32 }
     GraphRelease { x: f32, y: f32 }
     GraphWheel { x: f32, y: f32, by: f32 }
+    GraphControl { action: u8, arg: u64 }
+    GraphQuery { text: str }
+    GraphExport { svg: bool }
+    GraphOpenSelected
     CanvasPress { x: f32, y: f32, pan: bool, shift: bool }
     CanvasMove { x: f32, y: f32 }
     CanvasPointer { x: f32, y: f32 }
@@ -230,6 +234,10 @@ pub enum Job {
     Search
     /// Write down whether the light theme is on.
     Theme
+    /// Write down the graph settings.
+    GraphSettings { text: str }
+    /// Write the visible graph into the vault root.
+    GraphExport { name: str, text: str }
     /// Open the repository if asked to, and write down when to ask again.
     Star { reply: StarReply }
     Quit
@@ -381,6 +389,8 @@ pub struct State {
     pub done: bool = false
     /// The graph takes the place of the note while it is open.
     pub graph: Option<vault.graph.Graph> = .None
+    /// Graph display and force settings, kept between visits.
+    pub graph_settings: vault.graph.Settings = vault.graph.Settings {}
     /// The list of tasks, while it takes the place of the note.
     pub tasks: Option<vault.tasks.Board> = .None
     /// Daily note and template settings of the vault.
@@ -471,7 +481,13 @@ pub fn State.animate(mut s: State) -> bool {
     let open = std.mem.replace(mut s.graph, .None)
     let moved = false
     if move open is .Some(g) {
-        if !g.settled() { g.step(); g.frame(w, h); moved = true }
+        if !g.settled() {
+            // Two ticks a frame settle a small vault promptly; a large one gets one.
+            g.step()
+            if !g.settled() && g.visible_total < 2000 { g.step() }
+            g.frame(w, h)
+            moved = true
+        }
         s.graph = .Some(move g)
     }
     moved
@@ -483,6 +499,12 @@ priv fn State.toggle_graph(mut s: State) {
     s.palette = .None
     s.tasks = .None
     let g = vault.graph.Graph.build(s.ix, s.ix_rev)
+    g.settings = s.graph_settings
+    if s.filter is .Some(tag) { g.query = tag.clone() }
+    if !s.tabs.is_empty() {
+        if s.ix.find_path(s.tabs[s.active].path) is .Some(id) { g.selected = id }
+    }
+    g.refresh()
     s.graph = .Some(move g)
     let (w, h) = s.graph_size()
     s.frame_graph(w, h)
@@ -558,25 +580,91 @@ priv fn State.frame_graph(mut s: State, w: f32, h: f32) {
     if move open is .Some(g) { g.frame(w, h); s.graph = .Some(move g) }
 }
 
-/// One pointer event over the graph. A click on a point opens its note.
+/// Whether a point is over the graph controls, which take their own clicks.
+priv fn graph_controls_at(g: vault.graph.Graph, x: f32, y: f32, w: f32, h: f32) -> bool {
+    if y < 58.0 { return true }
+    if g.panel && x >= w - std.num.min(vault.graph.PANEL_W, w - 24.0) - 12.0 && y >= 58.0 && y <= 58.0 + std.num.min(vault.graph.PANEL_H, h - 70.0) { return true }
+    if g.selected != vault.graph.NONE && x < 324.0 && y > h - 156.0 { return true }
+    if g.selected == vault.graph.NONE && x < 244.0 && y > h - 224.0 { return true }
+    false
+}
+
+/// One pointer event over the graph. A click selects, a double click opens a note or
+/// centres a tag's neighbourhood, dragging a point moves it and dragging space pans.
 priv fn State.touch_graph(mut s: State, m: Msg) {
     let (w, h) = s.graph_size()
     let open = std.mem.replace(mut s.graph, .None)
     if move open is .Some(g) {
-        let picked = vault.graph.NONE
+        let open_path = ""
         match m {
-            .GraphPress { x, y } => g.press(x, y)
-            .GraphMove { x, y } => g.move_to(x, y, w, h)
-            .GraphRelease { x, y } => picked = g.release(x, y, w, h)
-            .GraphWheel { x, y, by } => g.wheel(x, y, w, h, by)
+            .GraphPress { x, y, clicks } => if !graph_controls_at(g, x, y, w, h) { g.press(x, y, w, h, clicks) }
+            .GraphMove { x, y } => if g.grip is .Some(_) || !graph_controls_at(g, x, y, w, h) { g.move_to(x, y, w, h) }
+            .GraphRelease { x, y } => {
+                let clicks = g.press_clicks
+                let picked = g.release(x, y, w, h)
+                if clicks >= 2 && picked != vault.graph.NONE && picked.to_u64() < g.len() {
+                    let i = picked.to_u64()
+                    if g.kind[i] == vault.graph.NOTE { open_path = g.detail[i].clone() }
+                    else {
+                        g.local_center = picked
+                        g.local_depth = 1
+                        g.refresh()
+                        g.fit = true
+                        g.reheat(0.35)
+                    }
+                }
+            }
+            .GraphWheel { x, y, by } => if !graph_controls_at(g, x, y, w, h) { g.wheel(x, y, w, h, by) }
             _ => {}
         }
         s.graph = .Some(move g)
-        if picked != vault.graph.NONE && picked.to_u64() < s.ix.len() {
-            let path = s.ix.notes[picked.to_u64()].path.clone()
-            s.open(path, false, .None, true)
-        }
+        if !open_path.is_empty() { s.open(open_path, false, .None, true) }
     }
+}
+
+/// One graph control from the panel, legend or details.
+priv fn State.graph_control(mut s: State, action: u8, arg: u64) {
+    let (w, h) = s.graph_size()
+    let open = std.mem.replace(mut s.graph, .None)
+    if move open is .Some(g) {
+        if (action == vault.graph.ACT_LOCAL || action == vault.graph.ACT_ISOLATE) && g.selected == vault.graph.NONE && !s.tabs.is_empty() {
+            if s.ix.find_path(s.tabs[s.active].path) is .Some(id) { g.selected = id }
+        }
+        let setting = g.control(action, arg)
+        if setting {
+            s.graph_settings = g.settings
+            s.jobs.push(.GraphSettings { text: g.settings.encode() })
+        }
+        g.frame(w, h)
+        s.graph = .Some(move g)
+    }
+}
+
+priv fn State.graph_query(mut s: State, move text: str) {
+    let (w, h) = s.graph_size()
+    let open = std.mem.replace(mut s.graph, .None)
+    if move open is .Some(g) {
+        g.set_query(move text)
+        g.frame(w, h)
+        s.graph = .Some(move g)
+    }
+}
+
+priv fn State.graph_export(mut s: State, svg: bool) {
+    if s.graph is .Some(g) {
+        let name: str = if svg { "bloodsidian-graph.svg" } else { "bloodsidian-graph.json" }
+        let text = if svg { g.svg() } else { g.json() }
+        s.jobs.push(.GraphExport { name, text: move text })
+    }
+}
+
+priv fn State.graph_open_selected(mut s: State) {
+    let path = ""
+    if s.graph is .Some(g) && g.selected != vault.graph.NONE && g.selected.to_u64() < g.len() {
+        let i = g.selected.to_u64()
+        if g.kind[i] == vault.graph.NOTE { path = g.detail[i].clone() }
+    }
+    if !path.is_empty() { s.open(path, false, .None, true) }
 }
 
 /// Keeps the canvas JSON before a mutation so Ctrl+Z can restore it.
@@ -1463,7 +1551,23 @@ priv fn State.leave_overlay(mut s: State) -> bool {
     if !(s.dialog is .None) { s.dialog = .None; return true }
     if s.palette is .Some(_) { s.palette = .None; return true }
     if s.find is .Some(_) { s.find = .None; return true }
-    if s.graph is .Some(_) { s.graph = .None; return true }
+    if s.graph is .Some(_) {
+        let open = std.mem.replace(mut s.graph, .None)
+        if move open is .Some(g) {
+            if g.panel {
+                g.panel = false
+                g.tick += 1
+                s.graph = .Some(move g)
+                return true
+            }
+            if g.selected != vault.graph.NONE || g.local_depth > 0 || !g.query.is_empty() || g.isolate_community != vault.graph.NONE || g.isolate_group != vault.graph.NONE || g.only_orphans || g.timeline_days > 0 {
+                let _ = g.control(vault.graph.ACT_CLEAR, 0)
+                s.graph = .Some(move g)
+                return true
+            }
+        }
+        return true
+    }
     if s.tasks is .Some(_) { s.tasks = .None; return true }
     if !s.tabs.is_empty() && !s.picked_text().is_empty() {
         let i = s.active
@@ -1779,10 +1883,14 @@ pub fn update(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
             s.jobs.push(.Today)
         }
         .Templates => if s.start_templates() { cmds.focus(query_id()) }
-        .GraphPress { x, y } => s.touch_graph(.GraphPress { x, y })
+        .GraphPress { x, y, clicks } => s.touch_graph(.GraphPress { x, y, clicks })
         .GraphMove { x, y } => s.touch_graph(.GraphMove { x, y })
         .GraphRelease { x, y } => s.touch_graph(.GraphRelease { x, y })
         .GraphWheel { x, y, by } => s.touch_graph(.GraphWheel { x, y, by })
+        .GraphControl { action, arg } => s.graph_control(action, arg)
+        .GraphQuery(text) => s.graph_query(text)
+        .GraphExport(svg) => s.graph_export(svg)
+        .GraphOpenSelected => s.graph_open_selected()
         .CanvasPress { x, y, pan, shift } => s.touch_canvas(.CanvasPress { x, y, pan, shift })
         .CanvasMove { x, y } => s.touch_canvas(.CanvasMove { x, y })
         .CanvasPointer { x, y } => s.touch_canvas(.CanvasPointer { x, y })
@@ -1819,6 +1927,7 @@ priv fn State.sync_graph(mut s: State) -> bool {
             return false
         }
         let g = vault.graph.Graph.build(s.ix, s.ix_rev)
+        g.carry(old)
         g.tick = before + 1
         g.frame(w, h)
         s.graph = .Some(move g)

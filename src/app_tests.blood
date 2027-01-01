@@ -98,11 +98,12 @@ test "coming back to the window picks up what other programs did" {
     }
 }
 
-test "the graph shows every note, and picking a point opens it" {
+test "the graph shows notes and tags, a click selects and a double click opens" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
         let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
-        let s = start(tmp.path().clone())?
+        let root = tmp.path().clone()
+        let s = start(root)?
         send(mut s, .ToggleGraph)
         let turns: u64 = 0
         while s.animate() && turns < 2000 { turns += 1 }
@@ -110,14 +111,33 @@ test "the graph shows every note, and picking a point opens it" {
         let id = s.ix.find_path("work/Plan.md") ?? 99
         let (w, h) = s.graph_size()
         let at: (f32, f32) = if s.graph is .Some(g) {
-            assert g.len() == 5
+            // Five notes and the start, work and work/deep tags.
+            assert g.len() == 8 && g.note_count == 5 && g.tag_count == 3
             g.screen(id.to_u64(), w, h)
         } else { (0.0, 0.0) }
-        send(mut s, .GraphPress { x: at.0, y: at.1 })
+        // One click selects and keeps the graph up.
+        send(mut s, .GraphPress { x: at.0, y: at.1, clicks: 1 })
         send(mut s, .GraphRelease { x: at.0, y: at.1 })
+        assert s.graph is .Some(_)
+        if s.graph is .Some(g) { assert g.selected == id }
+        // Filtering narrows the visible graph, clearing restores it.
+        send(mut s, .GraphQuery("work"))
+        if s.graph is .Some(g) { assert g.visible_total < g.len() && g.visible_total > 0 }
+        send(mut s, .GraphControl { action: vault.graph.ACT_CLEAR, arg: 0 })
+        if s.graph is .Some(g) { assert g.visible_total == g.len() }
+        // Export writes the visible graph into the vault folder.
+        send(mut s, .GraphExport(true))
+        assert get(root, "bloodsidian-graph.svg")?.contains("<svg")
+        // A double click opens the note.
+        let at2: (f32, f32) = if s.graph is .Some(g) { g.screen(id.to_u64(), w, h) } else { (0.0, 0.0) }
+        send(mut s, .GraphPress { x: at2.0, y: at2.1, clicks: 2 })
+        send(mut s, .GraphRelease { x: at2.0, y: at2.1 })
         assert s.graph is .None
         assert on(s) == "work/Plan.md"
+        // Escape clears the selection first, then closes the graph.
         send(mut s, .ToggleGraph)
+        send(mut s, .Escape)
+        assert s.graph is .Some(_)
         send(mut s, .Escape)
         assert s.graph is .None
     }

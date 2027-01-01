@@ -236,8 +236,10 @@ test "every button in the window does its job" {
         assert d.s.dialog is .Delete(_)
         press(mut d, .Escape)
         assert d.s.dialog is .None && d.s.ix.len() == 3
-        // The graph opens from its button and Escape closes it.
+        // The graph opens from its button; Escape clears the selection, then closes it.
         click(mut d, 958.0, 20.0)
+        assert d.s.graph is .Some(_)
+        press(mut d, .Escape)
         assert d.s.graph is .Some(_)
         press(mut d, .Escape)
         assert d.s.graph is .None

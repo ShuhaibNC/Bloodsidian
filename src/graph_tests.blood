@@ -1,4 +1,4 @@
-/// The graph: what it is built from, how it settles and how the camera answers the pointer.
+/// The graph: what it is built from, how it settles, filters and answers the pointer.
 namespace vault.graph.tests
 
 priv fn sample() -> vault.graph.Graph {
@@ -11,6 +11,21 @@ priv fn sample() -> vault.graph.Graph {
     vault.graph.Graph.build(vault.index.build(notes, []), 7)
 }
 
+/// Two linked clusters joined by tags, one orphan, and dates for the timeline.
+priv fn clustered() -> vault.graph.Graph {
+    let a = vault.index.Note.new("A/A.md", "[[B]] #red")
+    a.modified = "2026-01-10"
+    let b = vault.index.Note.new("A/B.md", "#red")
+    b.modified = "2026-01-09"
+    let c = vault.index.Note.new("B/C.md", "[[D]] #blue")
+    c.modified = "2025-01-01"
+    let d = vault.index.Note.new("B/D.md", "")
+    d.modified = "2025-01-02"
+    let e = vault.index.Note.new("E.md", "")
+    let notes: Vec<vault.index.Note> = [move a, move b, move c, move d, move e]
+    vault.graph.Graph.build(vault.index.build(notes, []), 9)
+}
+
 priv fn dist(g: vault.graph.Graph, a: u64, b: u64) -> f32 {
     std.f32.sqrt((g.x[a] - g.x[b]) * (g.x[a] - g.x[b]) + (g.y[a] - g.y[b]) * (g.y[a] - g.y[b]))
 }
@@ -20,6 +35,62 @@ test "a link is one edge, however often and whichever way it is written" {
     assert g.len() == 4 && g.rev == 7
     assert g.edges.len() == 2
     assert g.degree[0] == 1 && g.degree[1] == 2 && g.degree[2] == 1 && g.degree[3] == 0
+}
+
+test "notes and tags are points, grouped by folder and coloured by community" {
+    let g = clustered()
+    assert g.note_count == 5 && g.tag_count == 2 && g.len() == 7
+    assert g.edges.len() == 5
+    assert g.degree[0] == 2 && g.degree[3] == 1 && g.degree[4] == 0
+    assert g.orphan[4] && g.orphan_count() == 1
+    assert g.groups.len() == 3
+    assert g.group_order().len() == 3
+    assert g.communities == 3
+    assert g.community[0] == g.community[1]
+    assert g.community[2] == g.community[3]
+    assert g.community[0] != g.community[2]
+    // Tag points sit after the notes and are labelled with their hash.
+    assert g.kind[5] == vault.graph.TAG || g.kind[6] == vault.graph.TAG
+    assert g.label[5].starts_with("#") && g.label[6].starts_with("#")
+}
+
+test "search, local, orphan and timeline filters compose" {
+    let g = clustered()
+    g.set_query("red")
+    assert g.visible_total == 3
+    let _ = g.control(vault.graph.ACT_CLEAR, 0)
+    assert g.visible_total == 7
+    g.selected = 0
+    let _ = g.control(vault.graph.ACT_LOCAL, 0)
+    assert g.local_depth == 1 && g.visible_total == 3
+    let _ = g.control(vault.graph.ACT_CLEAR, 0)
+    let _ = g.control(vault.graph.ACT_ONLY_ORPHANS, 0)
+    assert g.visible_total == 1 && g.visible[4]
+    let _ = g.control(vault.graph.ACT_CLEAR, 0)
+    let _ = g.control(vault.graph.ACT_TIMELINE, 0)
+    // Recent notes, the undated orphan and the red tag; old notes and blue go.
+    assert g.timeline_days == 7 && g.visible_total == 4
+    assert g.visible[0] && g.visible[1] && g.visible[4] && !g.visible[2] && !g.visible[3]
+    let _ = g.control(vault.graph.ACT_CLEAR, 0)
+    let _ = g.control(vault.graph.ACT_TAGS, 0)
+    assert g.visible_total == 5
+    let _ = g.control(vault.graph.ACT_ORPHANS, 0)
+    assert g.visible_total == 4 && !g.visible[4]
+}
+
+test "settings adjust, persist as text and cycle colour mode" {
+    let g = clustered()
+    assert g.control(vault.graph.ACT_SETTING, vault.graph.SET_REPEL * 2 + 1)
+    assert g.settings.repel_force == 11.0
+    assert g.control(vault.graph.ACT_SETTING, vault.graph.SET_REPEL * 2)
+    assert g.settings.repel_force == 10.0
+    assert g.control(vault.graph.ACT_COLOR, 0)
+    assert g.settings.color_mode == vault.graph.BY_COMMUNITY
+    let kept = vault.graph.Settings.decode(g.settings.encode())
+    assert kept.repel_force == 10.0 && kept.color_mode == vault.graph.BY_COMMUNITY
+    assert kept.show_tags && kept.show_orphans
+    let damaged = vault.graph.Settings.decode("repel_force=999\nnode_size=nope\n")
+    assert damaged.repel_force == 20.0 && damaged.node_size == 1.0
 }
 
 test "the layout cools down and pulls linked notes together" {
@@ -34,21 +105,41 @@ test "the layout cools down and pulls linked notes together" {
     assert g.tick == tick
 }
 
-test "a press on a point is a click, a press that moves is a drag" {
+test "coincident points separate instead of sticking or going non-finite" {
+    let g = clustered()
+    for i in 0..g.len() { g.x[i] = 0.0; g.y[i] = 0.0; g.vx[i] = 0.0; g.vy[i] = 0.0 }
+    g.alpha = 1.0
+    for _ in 0..80 { g.step() }
+    for i in 0..g.len() { assert std.f32.is_finite(g.x[i]) && std.f32.is_finite(g.y[i]) }
+    assert dist(g, 0, 1) > 1.0
+}
+
+test "a click selects, dragging a point moves it, dragging space pans" {
     let g = sample()
     while !g.settled() { g.step() }
     g.frame(800.0, 600.0)
     let (x, y) = g.screen(1, 800.0, 600.0)
-    g.press(x, y)
+    g.press(x, y, 800.0, 600.0, 1)
     assert g.release(x, y, 800.0, 600.0) == 1
+    assert g.selected == 1
+    // Dragging the point moves the point, not the camera.
     let cx = g.cx
-    g.press(x, y)
+    let before_x = g.x[1]
+    g.press(x, y, 800.0, 600.0, 1)
     g.move_to(x + 50.0, y, 800.0, 600.0)
     assert g.release(x + 50.0, y, 800.0, 600.0) == vault.graph.NONE
+    assert g.cx == cx && g.x[1] > before_x
+    // Dragging empty space pans and a click there clears the selection.
+    g.press(20.0, 20.0, 800.0, 600.0, 1)
+    g.move_to(70.0, 20.0, 800.0, 600.0)
+    assert g.release(70.0, 20.0, 800.0, 600.0) == vault.graph.NONE
     assert g.cx < cx && !g.fit
+    g.press(20.0, 20.0, 800.0, 600.0, 1)
+    assert g.release(20.0, 20.0, 800.0, 600.0) == vault.graph.NONE
+    assert g.selected == vault.graph.NONE
 }
 
-test "the wheel zooms around the pointer" {
+test "the wheel zooms around the pointer and labels fade with zoom" {
     let g = sample()
     g.frame(800.0, 600.0)
     let (x, y) = g.screen(2, 800.0, 600.0)
@@ -57,6 +148,53 @@ test "the wheel zooms around the pointer" {
     assert g.zoom > z
     let (nx, ny) = g.screen(2, 800.0, 600.0)
     assert std.f32.abs(nx - x) < 0.5 && std.f32.abs(ny - y) < 0.5
+    g.zoom = 0.1
+    assert g.label_alpha(0) == 0.0
+    g.selected = 0
+    assert g.label_alpha(0) == 1.0
+    g.zoom = 2.0
+    assert g.label_alpha(1) == 1.0
+}
+
+test "positions, settings and selection carry over an index change" {
+    let g = clustered()
+    g.x[0] = 123.0
+    g.y[0] = -45.0
+    g.settings.repel_force = 13.0
+    g.selected = 0
+    g.panel = true
+    let next = clustered()
+    next.carry(g)
+    assert next.x[0] == 123.0 && next.y[0] == -45.0
+    assert next.settings.repel_force == 13.0
+    assert next.selected == 0 && next.panel
+}
+
+test "the visible graph exports as SVG and JSON" {
+    let g = clustered()
+    let svg = g.svg()
+    assert svg.contains("<svg") && svg.contains(">A</text>") && svg.contains("#red")
+    let json = g.json()
+    assert json.contains("\"kind\":\"tag\"") && json.contains("\"kind\":\"link\"")
+    g.set_query("red")
+    assert !g.json().contains("\"label\":\"C\"")
+    let unicode = vault.graph.Graph.build(vault.index.build([vault.index.Note.new("മലയാളം.md", "#കുറിപ്പ്")], []), 1)
+    assert unicode.svg().contains("മലയാളം")
+    assert unicode.json().contains("മലയാളം")
+}
+
+test "a large vault steps finitely through Barnes-Hut repulsion" {
+    let notes: Vec<vault.index.Note> = []
+    for i in 0..600 {
+        let next = (i + 1) % 600
+        let cluster = i / 50
+        notes.push(vault.index.Note.new("Folder${cluster}/Note$i.md", "[[Note$next]] #cluster$cluster"))
+    }
+    let g = vault.graph.Graph.build(vault.index.build(notes, []), 3)
+    assert g.note_count == 600 && g.tag_count == 12
+    for _ in 0..25 { g.step() }
+    for i in 0..g.len() { assert std.f32.is_finite(g.x[i]) && std.f32.is_finite(g.y[i]) }
+    assert g.visible_total == g.len()
 }
 
 test "an empty vault and a single note hold still" {

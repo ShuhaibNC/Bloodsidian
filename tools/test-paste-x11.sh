@@ -9,10 +9,10 @@ mkdir -p "$vault/.obsidian" "$XDG_CONFIG_HOME"
 echo '{"attachmentFolderPath":"assets"}' > "$vault/.obsidian/app.json"
 echo 'Original text' > "$vault/Note.md"
 convert -size 8x4 xc:red "PNG32:$root/input.png"
-dist/bloodvault "$vault/Note.md" &
+dist/bloodsidian "$vault/Note.md" &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
-window=$(timeout 30s xdotool search --sync --onlyvisible --name 'PasteTest.*BloodVault' | head -1)
+window=$(timeout 30s xdotool search --sync --onlyvisible --name 'PasteTest.*Bloodsidian' | head -1)
 xdotool windowfocus --sync "$window"
 sleep 2
 xclip -selection clipboard -target image/png -in < "$root/input.png"

@@ -153,12 +153,12 @@ pub fn Panel.finish(mut p: Panel, code: i32, raw: str) {
 
 priv fn Panel.begin(mut p: Panel) needs { std.sys.Env, Transport } {
     p.queued = false
-    let name = if p.grok { "XAI_API_KEY" } else { "BLOODVAULT_HERMES_KEY" }
+    let name = if p.grok { "XAI_API_KEY" } else { "BLOODSIDIAN_HERMES_KEY" }
     let key = std.sys.Env.var(name) ?? ""
     if key.is_empty() { p.failed("Set $name and restart."); return }
-    let port = if p.grok { 0u64 } else { std.num.parse_u64(std.sys.Env.var("BLOODVAULT_HERMES_PORT") ?? "8642") ?? 0 }
-    if !p.grok && (port == 0 || port > 65535) { p.failed("Check BLOODVAULT_HERMES_PORT."); return }
-    let model = if p.grok { std.sys.Env.var("BLOODVAULT_GROK_MODEL") ?? "grok-4.7" } else { "hermes-agent" }
+    let port = if p.grok { 0u64 } else { std.num.parse_u64(std.sys.Env.var("BLOODSIDIAN_HERMES_PORT") ?? "8642") ?? 0 }
+    if !p.grok && (port == 0 || port > 65535) { p.failed("Check BLOODSIDIAN_HERMES_PORT."); return }
+    let model = if p.grok { std.sys.Env.var("BLOODSIDIAN_GROK_MODEL") ?? "grok-4.7" } else { "hermes-agent" }
     let body = p.payload(model)
     if body.len() > 131072 { p.failed("Chat over 128 KiB. Start a new chat."); return }
     let code = Transport.start(port.to_i32(), std.bytes.of_str(key).view_of(), std.bytes.of_str(body).view_of())

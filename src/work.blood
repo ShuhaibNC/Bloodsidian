@@ -17,7 +17,7 @@ pub fn tidy(path: str) -> str {
 
 priv fn config_file() -> str needs { std.sys.Env } {
     let dir = std.sys.config_dir() ?? ""
-    if dir.is_empty() { "" } else { std.path.join(std.path.join(dir, "BloodVault"), "last-vault.txt") }
+    if dir.is_empty() { "" } else { std.path.join(std.path.join(dir, "Bloodsidian"), "last-vault.txt") }
 }
 
 /// A pinned startup folder takes precedence over the last folder, even after opening a loose file.
@@ -53,7 +53,7 @@ priv const TABS_KEPT: u64 = 20
 priv fn session_file(root: str) -> str needs { std.sys.Env } {
     let dir = std.sys.config_dir() ?? ""
     if dir.is_empty() || root.is_empty() { return "" }
-    std.path.join(std.path.join(dir, "BloodVault"), "tabs-${std.hash.xxh64(root, 0)}.txt")
+    std.path.join(std.path.join(dir, "Bloodsidian"), "tabs-${std.hash.xxh64(root, 0)}.txt")
 }
 
 /// Writes down the open tabs, so the next visit starts with them. Failing to is no error.
@@ -76,13 +76,13 @@ priv fn kept(root: str) -> str needs { std.sys.Fs, std.sys.Env } {
 priv fn theme_file() -> str needs { std.sys.Env } {
     let dir = std.sys.config_dir() ?? ""
     if dir.is_empty() { return "" }
-    std.path.join(std.path.join(dir, "BloodVault"), "theme.txt")
+    std.path.join(std.path.join(dir, "Bloodsidian"), "theme.txt")
 }
 
 priv fn window_file() -> str needs { std.sys.Env } {
     let dir = std.sys.config_dir() ?? ""
     if dir.is_empty() { return "" }
-    std.path.join(std.path.join(dir, "BloodVault"), "window.json")
+    std.path.join(std.path.join(dir, "Bloodsidian"), "window.json")
 }
 
 /// Reads reasonable window dimensions, ignoring damaged or outdated settings.
@@ -133,7 +133,7 @@ priv fn keep_theme(light: bool) needs { std.sys.Fs, std.sys.Env } {
 priv fn star_file() -> str needs { std.sys.Env } {
     let dir = std.sys.config_dir() ?? ""
     if dir.is_empty() { return "" }
-    std.path.join(std.path.join(dir, "BloodVault"), "star.txt")
+    std.path.join(std.path.join(dir, "Bloodsidian"), "star.txt")
 }
 
 /// Days before the first request for a star, and between "Later" and the next one.
@@ -190,7 +190,7 @@ priv fn star(mut s: vault.app.State, reply: vault.app.StarReply) needs { std.sys
 priv fn enabled_file(root: str) -> str needs { std.sys.Env } {
     let dir = std.sys.config_dir() ?? ""
     if dir.is_empty() || root.is_empty() { return "" }
-    std.path.join(std.path.join(dir, "BloodVault"), "plugins-${std.hash.xxh64(root, 0)}.txt")
+    std.path.join(std.path.join(dir, "Bloodsidian"), "plugins-${std.hash.xxh64(root, 0)}.txt")
 }
 
 priv fn enabled(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Env } {

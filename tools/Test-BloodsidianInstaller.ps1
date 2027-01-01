@@ -1,8 +1,8 @@
-# Run after building dist/bloodvault.exe. Keep the real task and Start menu untouched.
+# Run after building dist/bloodsidian.exe. Keep the real task and Start menu untouched.
 [CmdletBinding()]
-param([string]$Binary = (Join-Path $PSScriptRoot '..\dist\bloodvault.exe'))
+param([string]$Binary = (Join-Path $PSScriptRoot '..\dist\bloodsidian.exe'))
 $ErrorActionPreference = 'Stop'
-$installer = Join-Path $PSScriptRoot 'Install-BloodVault.ps1'
+$installer = Join-Path $PSScriptRoot 'Install-Bloodsidian.ps1'
 $version = (Get-Item -LiteralPath $Binary).VersionInfo.ProductVersion
 $hash = (Get-FileHash -LiteralPath $Binary).Hash.ToLowerInvariant()
 $sandbox = Join-Path $env:TEMP ('bv-installer-' + [guid]::NewGuid())
@@ -10,8 +10,8 @@ $previous = $env:LOCALAPPDATA
 $mock = @{ Task = $null; Registrations = 0; Lookups = 0 }
 
 function Invoke-RestMethod {
-    $url = "https://github.com/DevModee/BloodVault/releases/download/v$version/bloodvault.exe"
-    $asset = @{ name = 'bloodvault.exe'; state = 'uploaded'; digest = "sha256:$hash"; browser_download_url = $url }
+    $url = "https://github.com/ShuhaibNC/Bloodsidian/releases/download/v$version/bloodsidian.exe"
+    $asset = @{ name = 'bloodsidian.exe'; state = 'uploaded'; digest = "sha256:$hash"; browser_download_url = $url }
     @{ draft = $false; prerelease = $false; tag_name = "v$version"; assets = @($asset) }
 }
 function Invoke-WebRequest([string]$OutFile) { Copy-Item -LiteralPath $Binary -Destination $OutFile }
@@ -30,7 +30,7 @@ function Get-ScheduledTask {
     $mock.Task
 }
 function Register-ScheduledTask($TaskName, $Action, $Trigger, $Principal, $Settings, [switch]$Force) {
-    $expected = 'BloodVault Update ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $expected = 'Bloodsidian Update ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     if ($TaskName -ne $expected -or !$Force) { throw 'Expected a per-user task' }
     $mock.Task = New-ScheduledTask -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings
     $mock.Registrations++
@@ -43,7 +43,7 @@ try {
     & $installer -AutoUpdate:$false
     if ($mock.Registrations) { throw 'Opt-out registered a task' }
     & $installer
-    $copy = Join-Path $sandbox 'Programs\BloodVault\Install-BloodVault.ps1'
+    $copy = Join-Path $sandbox 'Programs\Bloodsidian\Install-Bloodsidian.ps1'
     if ($mock.Registrations -ne 1 -or !$mock.Task.Settings.Enabled -or !(Test-Path -LiteralPath $copy)) {
         throw 'Default installation did not enable updates'
     }

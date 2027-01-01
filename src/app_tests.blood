@@ -51,7 +51,7 @@ priv fn found(s: vault.app.State) -> (u64, u64) { if s.find is .Some(f) { (f.at,
 
 test "deleting asks first and moves the note to the trash of the vault" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -77,7 +77,7 @@ test "deleting asks first and moves the note to the trash of the vault" {
 
 test "coming back to the window picks up what other programs did" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -100,7 +100,7 @@ test "coming back to the window picks up what other programs did" {
 
 test "the graph shows every note, and picking a point opens it" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         send(mut s, .ToggleGraph)
@@ -125,7 +125,7 @@ test "the graph shows every note, and picking a point opens it" {
 
 test "opening a vault shows its home note, and links, back and forward move through notes" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         assert on(s) == "Home.md"
@@ -148,7 +148,7 @@ test "opening a vault shows its home note, and links, back and forward move thro
 
 test "typing marks the note unsaved and Save writes it" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -169,7 +169,7 @@ test "typing marks the note unsaved and Save writes it" {
 
 test "a note changed by another program is not overwritten until the user says so" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -192,7 +192,7 @@ test "a note changed by another program is not overwritten until the user says s
 
 test "leaving a note writes it, without asking" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -217,7 +217,7 @@ test "leaving a note writes it, without asking" {
 
 test "autosave never writes over another program, and nothing is lost on close" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -265,7 +265,7 @@ test "the text is written once the typing stops" {
 
 test "a task box in the preview edits its line" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         let box: u32 = 0
@@ -280,7 +280,7 @@ test "a task box in the preview edits its line" {
 
 test "a link to a missing note creates it, inside the vault only" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -307,7 +307,7 @@ test "a link to a missing note creates it, inside the vault only" {
 
 test "renaming moves the file and rewrites the links to it" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -332,7 +332,7 @@ test "renaming moves the file and rewrites the links to it" {
 
 test "the palette finds text, opens at the line and offers to create" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         send(mut s, .Palette)
@@ -354,7 +354,7 @@ test "the palette finds text, opens at the line and offers to create" {
 
 test "find steps through matches in both modes" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         send(mut s, .Open { path: "work/Notes.md", fresh: false, line: .None })
@@ -373,7 +373,7 @@ test "find steps through matches in both modes" {
 
 test "a tag filters the sidebar with the tags nested below it" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         // Folders start closed: work, then the three notes at the root.
@@ -389,7 +389,7 @@ test "a tag filters the sidebar with the tags nested below it" {
 
 test "views stay inside their limits at any window size" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         for size in [(200.0f32, 100.0f32), (720.0f32, 420.0f32), (3000.0f32, 1600.0f32)] {
@@ -412,7 +412,7 @@ test "views stay inside their limits at any window size" {
 
 test "typing [[ offers notes, and taking one closes the link" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "draft.md", "")?
@@ -449,7 +449,7 @@ test "typing [[ offers notes, and taking one closes the link" {
 
 test "text picked in the reading view can be copied, and goes away with the text" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path())?
         send(mut s, .Open { path: "work/Notes.md", fresh: false, line: .None })
@@ -473,7 +473,7 @@ test "text picked in the reading view can be copied, and goes away with the text
 
 test "the task list ticks boxes in closed and open notes and jumps to their line" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "todo.md", "# T\r\n\r\n- [ ] water the plants\r\n- [ ] call\r\n")?
@@ -507,7 +507,7 @@ test "the task list ticks boxes in closed and open notes and jumps to their line
 
 test "today's note is made once, from its template, where the vault says" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, ".obsidian/daily-notes.json", "{\"folder\":\"journal\",\"template\":\"Templates/Day\"}")?
@@ -530,7 +530,7 @@ test "today's note is made once, from its template, where the vault says" {
 
 test "a template goes in at the caret with its names filled in" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -555,7 +555,7 @@ test "a template goes in at the caret with its names filled in" {
 
 test "the open tabs come back as they were" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -597,7 +597,7 @@ test "sidebar state is restored per vault even without open tabs" {
 
 test "canvas camera positions follow their tabs across workspace restoration" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "One.canvas", "{\"nodes\":[]}")?
@@ -640,7 +640,7 @@ test "canvas camera positions follow their tabs across workspace restoration" {
 
 test "pasting a clipboard image adds a centered canvas node without losing metadata" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let src = "{\"nodes\":[],\"edges\":[],\"custom\":{\"value\":12345678901234567890}}"
@@ -691,7 +691,7 @@ test "pasting a clipboard image adds a centered canvas node without losing metad
 
 test "a plugin stays off until turned on, then its command edits the open note" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, ".obsidian/plugins/shout/manifest.json", "{\"id\": \"shout\", \"name\": \"Shout\"}")?
@@ -725,7 +725,7 @@ test "a plugin stays off until turned on, then its command edits the open note" 
 
 test "the command list runs the app, and a closed tab comes back" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         send(mut s, .Open { path: "work/Notes.md", fresh: false, line: .None })
@@ -749,7 +749,7 @@ test "the command list runs the app, and a closed tab comes back" {
 
 test "find and replace rewrites the matches as one step" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         send(mut s, .Open { path: "work/Notes.md", fresh: false, line: .None })
@@ -770,7 +770,7 @@ test "find and replace rewrites the matches as one step" {
 
 test "a note opens where it was left, and keys are named for the computer" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let s = start(tmp.path().clone())?
         send(mut s, .Open { path: "work/Notes.md", fresh: false, line: .None })
@@ -788,7 +788,7 @@ test "a note opens where it was left, and keys are named for the computer" {
 
 test "the palette runs Dataview without creating a note, including failed queries" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -809,7 +809,7 @@ test "the palette runs Dataview without creating a note, including failed querie
 
 test "folder changes refuse escapes and collisions, retarget tabs and keep files in trash" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -1012,7 +1012,7 @@ test "code fences agree between indexing and task lists" {
 
 test "a folder move preserves escaped examples, title, fragments and encoding" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -1027,7 +1027,7 @@ test "a folder move preserves escaped examples, title, fragments and encoding" {
 
 test "note recovery opens a separate copy without changing the original" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -1049,7 +1049,7 @@ test "note recovery opens a separate copy without changing the original" {
 
 test "outline searches the active buffer and jumps to a heading" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -1068,7 +1068,7 @@ test "outline searches the active buffer and jumps to a heading" {
 
 test "pasting an image writes a new attachment and inserts the local link" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let s = start(root)?
@@ -1089,7 +1089,7 @@ test "pasting an image writes a new attachment and inserts the local link" {
 
 test "opening a note selects it inside the nearest vault and keeps its extension" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, ".obsidian/appearance.json", "{\"enabledCssSnippets\":[\"aeros-editorial\"]}")?
@@ -1114,7 +1114,7 @@ test "opening a note selects it inside the nearest vault and keeps its extension
 
 test "direct launch of the first note has one buffer for save and autosave" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "Note.md", "original")?
@@ -1135,7 +1135,7 @@ test "direct launch of the first note has one buffer for save and autosave" {
 
 test "restoring duplicate launch tabs keeps one editable copy in the active mode" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "Note.markdown", "original")?
@@ -1153,7 +1153,7 @@ test "restoring duplicate launch tabs keeps one editable copy in the active mode
 
 test "a loose note opens from its parent and a directory with a suffix stays a directory" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "Loose.md/Home.md", "Default")?
@@ -1170,7 +1170,7 @@ test "a loose note opens from its parent and a directory with a suffix stays a d
 
 test "resolved shell paths retain the vault session and the selected note" {
     provide { std.sys.Host } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, ".obsidian/appearance.json", "{}")?
@@ -1187,7 +1187,7 @@ test "resolved shell paths retain the vault session and the selected note" {
 
 test "a canvas file is listed in the tree and opens as a board" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "Note.md", "hi")?
@@ -1232,7 +1232,7 @@ test "a canvas with more than 200 images keeps its earlier picture requests" {
 
 test "canvas selection edits and deletes persist immediately and keep metadata" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let src = "{\"custom\":{\"large\":12345678901234567890},\"nodes\":[{\"id\":\"a\",\"type\":\"file\",\"file\":\"a.png\",\"x\":0,\"y\":0,\"width\":200,\"height\":100},{\"id\":\"b\",\"type\":\"file\",\"file\":\"b.png\",\"x\":400,\"y\":0,\"width\":200,\"height\":100}],\"edges\":[]}"
@@ -1271,7 +1271,7 @@ test "canvas selection edits and deletes persist immediately and keep metadata" 
 
 test "pasting and moving in one frame keeps both changes" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let src = "{\"custom\":1,\"nodes\":[{\"id\":\"a\",\"type\":\"file\",\"file\":\"a.png\",\"x\":0,\"y\":0,\"width\":200,\"height\":100}],\"edges\":[]}"
@@ -1331,7 +1331,7 @@ test "a visible pasted image loads first on a large canvas" {
 
 test "canvas undo restores moves, deletes and pastes and writes immediately" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let src = "{\"custom\":{\"large\":12345678901234567890},\"nodes\":[{\"id\":\"a\",\"type\":\"file\",\"file\":\"a.png\",\"x\":0,\"y\":0,\"width\":200,\"height\":100},{\"id\":\"b\",\"type\":\"file\",\"file\":\"b.png\",\"x\":300,\"y\":0,\"width\":200,\"height\":100}],\"edges\":[]}"

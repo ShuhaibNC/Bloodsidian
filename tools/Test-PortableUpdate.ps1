@@ -1,8 +1,8 @@
-# Use an older Windows release as the input and dist/bloodvault.exe as the update.
+# Use an older Windows release as the input and dist/bloodsidian.exe as the update.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Previous,
-    [string]$Binary = (Join-Path $PSScriptRoot '..\dist\bloodvault.exe')
+    [string]$Binary = (Join-Path $PSScriptRoot '..\dist\bloodsidian.exe')
 )
 $ErrorActionPreference = 'Stop'
 $updater = Join-Path $PSScriptRoot 'Update-Portable.ps1'
@@ -14,10 +14,10 @@ $newHash = (Get-FileHash -LiteralPath $Binary).Hash
 $sandbox = Join-Path $env:TEMP ('bv-portable-' + [guid]::NewGuid())
 $target = Join-Path $sandbox "Renamed [1] ' copy.exe"
 $local = $env:LOCALAPPDATA
-$saved = $env:BLOODVAULT_PORTABLE_EXE
+$saved = $env:BLOODSIDIAN_PORTABLE_EXE
 $mock = @{ Checks = 0; Downloads = 0; Version = $latest; Hash = $newHash }
 
-function Get-BloodVaultRelease {
+function Get-BloodsidianRelease {
     $mock.Checks++
     [pscustomobject]@{ Version = $mock.Version; Hash = $mock.Hash; Url = 'https://example.invalid/' }
 }
@@ -34,7 +34,7 @@ function Assert-PortableRejected([string]$Message) {
 }
 try {
     $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory($sandbox).FullName
-    $env:BLOODVAULT_PORTABLE_EXE = $target
+    $env:BLOODSIDIAN_PORTABLE_EXE = $target
     Copy-Item -LiteralPath $Previous -Destination $target
     [IO.File]::WriteAllText("$target.no-update", '')
     & $updater
@@ -65,6 +65,6 @@ try {
     Write-Output 'Portable update checks passed.'
 } finally {
     $env:LOCALAPPDATA = $local
-    $env:BLOODVAULT_PORTABLE_EXE = $saved
+    $env:BLOODSIDIAN_PORTABLE_EXE = $saved
     if (Test-Path -LiteralPath $sandbox) { Remove-Item -LiteralPath $sandbox -Recurse -Force }
 }

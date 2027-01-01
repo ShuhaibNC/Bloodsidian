@@ -188,7 +188,7 @@
   };
   globalThis.require = (name) => {
     if (name === "obsidian") return obsidian;
-    throw new Error("BloodVault has no '" + name + "' for plugins");
+    throw new Error("Bloodsidian has no '" + name + "' for plugins");
   };
 
   // Runs the plugin's main.js, which puts its class in module.exports.

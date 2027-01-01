@@ -1,10 +1,10 @@
-# Contributing to BloodVault
+# Contributing to Bloodsidian
 
 ## Report a bug
 
-Check the [open issues](https://github.com/DevModee/BloodVault/issues) first. If you can reproduce an existing report on another platform, add your results there.
+Check the [open issues](https://github.com/ShuhaibNC/Bloodsidian/issues) first. If you can reproduce an existing report on another platform, add your results there.
 
-For a new report, include your BloodVault version or commit, operating system and the steps that trigger the problem. Show what you expected and what happened. For editing bugs, include the text before and after saving, and mention whether another app had the file open.
+For a new report, include your Bloodsidian version or commit, operating system and the steps that trigger the problem. Show what you expected and what happened. For editing bugs, include the text before and after saving, and mention whether another app had the file open.
 
 Use a temporary vault with made-up notes. For link bugs, keep the folder structure, accents and Markdown punctuation that trigger the issue. Leave out private notes, settings and credentials.
 
@@ -31,7 +31,7 @@ settings=$(mktemp -d) || exit 1
 HOME="$settings" XDG_CONFIG_HOME="$settings" blood test src
 ```
 
-Tests in [src/app_tests.blood](src/app_tests.blood) drive the app without opening a window. For a change that writes files, add a test that checks the bytes on disk after saving and reopening. Include a case where the file changes outside BloodVault.
+Tests in [src/app_tests.blood](src/app_tests.blood) drive the app without opening a window. For a change that writes files, add a test that checks the bytes on disk after saving and reopening. Include a case where the file changes outside Bloodsidian.
 
 ## Open a pull request
 

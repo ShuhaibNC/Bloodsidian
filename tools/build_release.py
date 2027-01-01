@@ -1,4 +1,4 @@
-"""Build dist/bloodvault.exe so it runs on a PC without the Visual C++ runtime.
+"""Build dist/bloodsidian.exe so it runs on a PC without the Visual C++ runtime.
 
 `blood build` names vcruntime.lib, which makes the program load VCRUNTIME140.dll.
 Putting the static libvcruntime.lib first on LIB under that name links it in instead.
@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "dist" / "bloodvault.exe"
+OUT = ROOT / "dist" / "bloodsidian.exe"
 
 
 def imports(exe):
@@ -45,8 +45,8 @@ def imports(exe):
 
 def portable_command(root):
     # Share the installer's stable tag, exact asset URL and SHA-256 checks.
-    installer = (root / "tools/Install-BloodVault.ps1").read_text(encoding="utf-8")
-    release = re.search(r"^function Get-BloodVaultRelease \{.*?^\}", installer, re.M | re.S)
+    installer = (root / "tools/Install-Bloodsidian.ps1").read_text(encoding="utf-8")
+    release = re.search(r"^function Get-BloodsidianRelease \{.*?^\}", installer, re.M | re.S)
     main = (root / "src/main.blood").read_text(encoding="utf-8")
     version = re.search(r'priv const VERSION: str = "(\d+\.\d+\.\d+)"', main)
     if not release or not version:
@@ -59,7 +59,7 @@ def portable_command(root):
 def release_tree(dest):
     for name in ("src", "c", "vendor"):
         shutil.copytree(ROOT / name, dest / name)
-    for name in ("package.blood", "package.lock", "docs/bloodvault.ico"):
+    for name in ("package.blood", "package.lock", "docs/bloodsidian.ico"):
         (dest / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, dest / name)
     command = json.dumps(portable_command(ROOT))
@@ -74,7 +74,7 @@ def main():
     with tempfile.TemporaryDirectory() as shim:
         shutil.copy(static, pathlib.Path(shim) / "vcruntime.lib")
         env = dict(os.environ, LIB=os.pathsep.join([shim, os.environ["LIB"]]))
-        source = pathlib.Path(shim) / "bloodvault"
+        source = pathlib.Path(shim) / "bloodsidian"
         release_tree(source)
         OUT.parent.mkdir(exist_ok=True)
         code = subprocess.run(["blood", "build", "-o", str(OUT)], cwd=source, env=env).returncode

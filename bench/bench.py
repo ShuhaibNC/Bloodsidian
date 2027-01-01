@@ -1,8 +1,8 @@
-"""Measure BloodVault and Obsidian on the same generated vault. Windows only.
+"""Measure Bloodsidian and Obsidian on the same generated vault. Windows only.
 
     python bench/bench.py --out bench/results.jsonl [--parts size,start,idle,index,search] [--runs 5]
 
-Needs psutil and Pillow, a build in dist/bloodvault.exe and Obsidian installed.
+Needs psutil and Pillow, a build in dist/bloodsidian.exe and Obsidian installed.
 Obsidian runs with a throwaway profile, so your own vaults and settings are not
 read or changed. Windows open and close on their own: leave the mouse and the
 keyboard alone until it ends. Every sample is one JSON line in the output.
@@ -134,8 +134,8 @@ class App:
         time.sleep(1.0)
 
 
-def bloodvault(exe, vault):
-    return App("BloodVault", [str(exe), str(vault)], vault)
+def bloodsidian(exe, vault):
+    return App("Bloodsidian", [str(exe), str(vault)], vault)
 
 
 def obsidian(exe, vault, profile):
@@ -265,7 +265,7 @@ SEARCH = """
 
 def part_size(ctx, emit):
     exe = ctx.exe.stat().st_size
-    emit(part="size", app="BloodVault", files=1, bytes=exe)
+    emit(part="size", app="Bloodsidian", files=1, bytes=exe)
     files = [p for p in ctx.obsidian.parent.rglob("*") if p.is_file()]
     emit(part="size", app="Obsidian", files=len(files), bytes=sum(p.stat().st_size for p in files))
     for asar in newest_asar():
@@ -275,7 +275,7 @@ def part_size(ctx, emit):
 def part_start(ctx, emit):
     # One unrecorded start each: Obsidian builds its cache, and both get their files into memory.
     for run in range(ctx.runs + 1):
-        for app in (bloodvault(ctx.exe, ctx.vault), obsidian(ctx.obsidian, ctx.vault, ctx.profile)):
+        for app in (bloodsidian(ctx.exe, ctx.vault), obsidian(ctx.obsidian, ctx.vault, ctx.profile)):
             app.launch()
             shown, ready, title = app.wait_open()
             if run == 0:
@@ -287,7 +287,7 @@ def part_start(ctx, emit):
 
 def part_idle(ctx, emit):
     for run in range(1, 4):
-        for app in (bloodvault(ctx.exe, ctx.vault), obsidian(ctx.obsidian, ctx.vault, ctx.profile)):
+        for app in (bloodsidian(ctx.exe, ctx.vault), obsidian(ctx.obsidian, ctx.vault, ctx.profile)):
             app.launch().wait_open()
             time.sleep(15)
             tree = app.tree()
@@ -310,7 +310,7 @@ def bench_cli(ctx, *queries):
 
 def part_index(ctx, emit):
     for run in range(1, ctx.runs + 1):
-        emit(part="index", app="BloodVault", run=run, **bench_cli(ctx)[0])
+        emit(part="index", app="Bloodsidian", run=run, **bench_cli(ctx)[0])
     for run in range(1, ctx.runs + 1):
         profile = ctx.work / f"index-{run}"
         app = obsidian(ctx.obsidian, ctx.vault, profile).launch(*ASK)
@@ -321,7 +321,7 @@ def part_index(ctx, emit):
 
 def part_search(ctx, emit):
     for line in bench_cli(ctx, *QUERIES)[1:]:
-        emit(part="search", app="BloodVault", **line)
+        emit(part="search", app="Bloodsidian", **line)
     app = obsidian(ctx.obsidian, ctx.vault, ctx.profile).launch(*ASK)
     try:
         page = Page()
@@ -345,7 +345,7 @@ def machine(ctx):
     asar = newest_asar()
     return dict(
         part="machine", cpu=cpu[0].strip(), gpu=cpu[1].strip(), cores=psutil.cpu_count(False), threads=psutil.cpu_count(),
-        memory=psutil.virtual_memory().total, system=platform.platform(), bloodvault=version, blood="0.0.27",
+        memory=psutil.virtual_memory().total, system=platform.platform(), bloodsidian=version, blood="0.0.27",
         obsidian=asar[0].stem.split("-")[1] if asar else "installer", notes=ctx.notes,
         date=datetime.datetime.now().astimezone().isoformat(timespec="seconds"), command=" ".join(sys.argv),
     )
@@ -356,7 +356,7 @@ def summary(rows):
         got = [r[key] for r in rows if r["part"] == part and r["app"] == app and where(r)]
         return statistics.median(got) if got else None
 
-    for app in ("BloodVault", "Obsidian"):
+    for app in ("Bloodsidian", "Obsidian"):
         per_query = [middle("search", app, "ms", lambda r, q=q: r["query"] == q) for q in QUERIES]
         per_query = [x for x in per_query if x is not None]
         yield dict(
@@ -374,16 +374,16 @@ def main():
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--notes", type=int, default=5000)
     ap.add_argument("--work", default="", help="folder for the vault copy and profiles")
-    ap.add_argument("--exe", type=pathlib.Path, default=HERE.parent / "dist" / "bloodvault.exe")
+    ap.add_argument("--exe", type=pathlib.Path, default=HERE.parent / "dist" / "bloodsidian.exe")
     ap.add_argument("--obsidian", type=pathlib.Path, default=pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs/Obsidian/Obsidian.exe")
     ap.add_argument("--out", type=pathlib.Path)
     ctx = ap.parse_args()
 
     for p in psutil.process_iter(["name"]):
-        if (p.info["name"] or "").lower() in ("obsidian.exe", "bloodvault.exe"):
-            raise SystemExit("close Obsidian and BloodVault first")
+        if (p.info["name"] or "").lower() in ("obsidian.exe", "bloodsidian.exe"):
+            raise SystemExit("close Obsidian and Bloodsidian first")
     ctx.exe = ctx.exe.resolve()
-    ctx.work = pathlib.Path(tempfile.mkdtemp(prefix="bloodvault-bench-", dir=ctx.work or None))
+    ctx.work = pathlib.Path(tempfile.mkdtemp(prefix="bloodsidian-bench-", dir=ctx.work or None))
     ctx.vault = ctx.work / "vault-5000"
     ctx.profile = ctx.work / "profile"
     subprocess.run([sys.executable, str(HERE / "generate_vault.py"), str(ctx.vault), "--notes", str(ctx.notes)], check=True)

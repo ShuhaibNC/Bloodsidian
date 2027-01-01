@@ -297,7 +297,7 @@ priv fn welcome(th: Look, s: vault.app.State, mut v: ui.View<vault.app.Msg>) {
     })
     v.col("welcome", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 14.0 }) { mut v =>
         v.canvas_static(if th.light { "markl" } else { "mark" }, ui.Size { w: 72.0, h: 72.0 }, { mut c => vault.icon.mark(mut c, 72.0, rgb(th.text), rgb(th.red)) })
-        v.text("title", "BloodVault", title)
+        v.text("title", "Bloodsidian", title)
         if s.loading {
             v.text("busy", "Reading notes\u{2026}", text)
         } else {
@@ -1805,8 +1805,8 @@ priv fn star(th: Look, s: vault.app.State, mut v: ui.View<vault.app.Msg>) {
         fill(mut v, 0.0, 0.0, s.w, 1.0, rgb(th.line))
         // A row can only be painted on before its first child.
         let room = std.num.max(s.w - 40.0 - taken - 16.0, 0.0)
-        let text = "BloodVault is free and open source. If you find it useful, would you give it a star?"
-        if v.measure_text(text, ui.Font.sized(12.5, 0)) > room { text = "Enjoying BloodVault? Give it a star." }
+        let text = "Bloodsidian is free and open source. If you find it useful, would you give it a star?"
+        if v.measure_text(text, ui.Font.sized(12.5, 0)) > room { text = "Enjoying Bloodsidian? Give it a star." }
         let shown = fit(mut v, text, room, 12.5, 0)
         put(mut v, shown, 40.0, h / 2.0, room, 12.5, 0, th.soft)
         icon(th, mut v, "icon", .Star, th.link)

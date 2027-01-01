@@ -1,8 +1,8 @@
-/// BloodVault: a native Markdown vault app.
+/// Bloodsidian: a native Markdown vault app.
 Package {
-    name: "bloodvault"
+    name: "bloodsidian"
     version: "0.7.8"
-    windows: Windows { icon: "docs/bloodvault.ico", product: "BloodVault", description: "BloodVault" }
+    windows: Windows { icon: "docs/bloodsidian.ico", product: "Bloodsidian", description: "Bloodsidian" }
     src: "src"
     entry: "vault.main"
     toolchain: "0.0.27"

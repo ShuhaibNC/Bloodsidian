@@ -5,22 +5,24 @@
   <img src="docs/logo-light.svg" alt="" width="96" height="96">
 </picture>
 
-# BloodVault
+# Bloodsidian
 
 [![Written in Blood](https://img.shields.io/badge/Written_in-Blood-a31d32?style=flat-square)](src/main.blood)
-[![GitHub stars](https://img.shields.io/github/stars/DevModee/BloodVault?style=flat-square&label=Stars&color=a31d32)](https://github.com/DevModee/BloodVault/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/ShuhaibNC/Bloodsidian?style=flat-square&label=Stars&color=a31d32)](https://github.com/ShuhaibNC/Bloodsidian/stargazers)
 
 A native app for folders of Markdown notes, written in [Blood](https://github.com/anomalyco/blood). It opens an Obsidian vault as it is: plain `.md` and `.markdown` files, `[[wikilinks]]`, `#tags` and YAML frontmatter. One executable, no browser engine, no account.
 
+Bloodsidian is a fork of [BloodVault](https://github.com/DevModee/BloodVault), renamed.
+
 ![A note with its backlinks and tags](docs/vault.png)
 
-If BloodVault is useful to you, consider [giving it a star on GitHub](https://github.com/DevModee/BloodVault) ⭐ It helps other people find it.
+If Bloodsidian is useful to you, consider [giving it a star on GitHub](https://github.com/ShuhaibNC/Bloodsidian) ⭐ It helps other people find it.
 
 </div>
 
 ## What it does
 
-BloodVault reads every note in a folder into memory when it opens. Search, backlinks and tags come from that index, so they cover the whole vault from the first keystroke.
+Bloodsidian reads every note in a folder into memory when it opens. Search, backlinks and tags come from that index, so they cover the whole vault from the first keystroke.
 
 ![Search over 5,000 notes](docs/search.png)
 
@@ -77,15 +79,15 @@ Use the copy button at the top right of a rendered `text` or code block to copy 
 
 Reading view hides paired `%%comments%%` and trailing block IDs, highlights `==marked text==` and lists single-line footnote definitions below the note. Comments are still part of the Markdown file and searchable text. They are visible if you share the source.
 
-Paste a clipboard PNG into the editor with `Ctrl+V` on desktops that support image clipboard access. BloodVault writes a new attachment and inserts its wiki link. It reads `attachmentFolderPath` from `.obsidian/app.json` and defaults to the vault root. Undo removes the link and leaves the file in place.
+Paste a clipboard PNG into the editor with `Ctrl+V` on desktops that support image clipboard access. Bloodsidian writes a new attachment and inserts its wiki link. It reads `attachmentFolderPath` from `.obsidian/app.json` and defaults to the vault root. Undo removes the link and leaves the file in place.
 
-On Linux, BloodVault uses `wl-paste` (from `wl-clipboard`) on Wayland or `xclip` on X11 for PNG paste in notes and Canvas.
+On Linux, Bloodsidian uses `wl-paste` (from `wl-clipboard`) on Wayland or `xclip` on X11 for PNG paste in notes and Canvas.
 
 ### Local recovery
 
-Before replacing a note, BloodVault saves the previous bytes once per five-minute interval. Open `Ctrl+P`, choose **Recover a previous version of this note** and pick a time to open a separate copy. History is keyed by vault and note path. Moving a note starts a new history at the destination.
+Before replacing a note, Bloodsidian saves the previous bytes once per five-minute interval. Open `Ctrl+P`, choose **Recover a previous version of this note** and pick a time to open a separate copy. History is keyed by vault and note path. Moving a note starts a new history at the destination.
 
-The files are plain Markdown in the user configuration directory under `BloodVault/recovery` (`%APPDATA%\BloodVault\recovery` on Windows). Opening the vault or browsing its history removes copies at least seven days old. If writing a recovery copy fails, the editor keeps the draft open. The 8 MiB note limit includes the byte order mark and line endings.
+The files are plain Markdown in the user configuration directory under `Bloodsidian/recovery` (`%APPDATA%\Bloodsidian\recovery` on Windows). Opening the vault or browsing its history removes copies at least seven days old. If writing a recovery copy fails, the editor keeps the draft open. The 8 MiB note limit includes the byte order mark and line endings.
 
 ## Tasks, daily notes and templates
 
@@ -129,13 +131,13 @@ Mermaid flowcharts:
 
 ## Folders and note embeds
 
-Use `Ctrl+Shift+N` or the New folder command to create a folder. Right-click a folder in the sidebar to rename, move or delete it. Deletion asks for confirmation and moves the entire folder to `.trash`. Moving a folder updates open tabs and rewrites resolved wiki and inline Markdown links. BloodVault skips code examples and reports any notes it could not update.
+Use `Ctrl+Shift+N` or the New folder command to create a folder. Right-click a folder in the sidebar to rename, move or delete it. Deletion asks for confirmation and moves the entire folder to `.trash`. Moving a folder updates open tabs and rewrites resolved wiki and inline Markdown links. Bloodsidian skips code examples and reports any notes it could not update.
 
 Put `![[Note]]` or `![[Note#Heading]]` on its own line to show a saved note or section. The title opens the source. Task boxes belong to that source. Only one level expands, so a reference back to the first note stays a link.
 
 ## JSON Canvas
 
-BloodVault includes JSON Canvas support from [mikesmullin](https://github.com/DevModee/BloodVault/pull/2). Open a `.canvas` file in the sidebar to zoom, pan, move or resize nodes, delete a selection or paste a picture. Board edits are saved to the original file. After an external edit, refresh with `F5`. Reloading the external version clears that board's undo and redo history. If saving conflicts, use `Ctrl+S` to choose a version before closing.
+Bloodsidian includes JSON Canvas support from [mikesmullin](https://github.com/DevModee/BloodVault/pull/2). Open a `.canvas` file in the sidebar to zoom, pan, move or resize nodes, delete a selection or paste a picture. Board edits are saved to the original file. After an external edit, refresh with `F5`. Reloading the external version clears that board's undo and redo history. If saving conflicts, use `Ctrl+S` to choose a version before closing.
 
 ## Graph and pictures
 
@@ -147,7 +149,7 @@ Pictures of the vault show in the reading view, written as `![[photo.png]]`, `![
 
 ![A note with a picture](docs/pictures.png)
 
-Saving writes to a temporary file and swaps it in. If another program changed the note since you opened it, BloodVault does not overwrite it on its own: it asks which version to keep. Line endings and the byte order mark stay as they were.
+Saving writes to a temporary file and swaps it in. If another program changed the note since you opened it, Bloodsidian does not overwrite it on its own: it asks which version to keep. Line endings and the byte order mark stay as they were.
 
 ![Notes under a tag](docs/tags.png)
 
@@ -163,12 +165,12 @@ So far the one tried with its real released code is [Sort and Permute lines](htt
 
 Open the speech bubble or press `Ctrl+Shift+J`. Pick Hermes or Grok, type a message and press Enter. **+ Note** attaches a snapshot of the active Markdown buffer, including unsaved edits. **+ Selection** attaches the selected text and its relative path. Remove the attachment with the cross before sending. Replies are plain text. Use **Copy** to paste one where you want it.
 
-Set the variables for the process that starts BloodVault. Keep keys outside the vault.
+Set the variables for the process that starts Bloodsidian. Keep keys outside the vault.
 
-- **Hermes** uses the [Hermes API server](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/api-server.md). Enable the server on loopback and set `BLOODVAULT_HERMES_KEY` to its `API_SERVER_KEY`. The default port is 8642. Change it with `BLOODVAULT_HERMES_PORT`. The agent can use its own tools, access files and forward data to its model provider. Check its permissions before sending untrusted text.
-- **Grok** uses the [xAI Responses API](https://docs.x.ai/developers/rest-api-reference/inference/responses) with `XAI_API_KEY` and `store: false`. Set `BLOODVAULT_GROK_MODEL` to override `grok-4.7`. API usage may incur charges. Grok Bot conversations and subscriptions do not carry over.
+- **Hermes** uses the [Hermes API server](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/api-server.md). Enable the server on loopback and set `BLOODSIDIAN_HERMES_KEY` to its `API_SERVER_KEY`. The default port is 8642. Change it with `BLOODSIDIAN_HERMES_PORT`. The agent can use its own tools, access files and forward data to its model provider. Check its permissions before sending untrusted text.
+- **Grok** uses the [xAI Responses API](https://docs.x.ai/developers/rest-api-reference/inference/responses) with `XAI_API_KEY` and `store: false`. Set `BLOODSIDIAN_GROK_MODEL` to override `grok-4.7`. API usage may incur charges. Grok Bot conversations and subscriptions do not carry over.
 
-Each send includes that provider's previous messages and attachments. BloodVault keeps the two conversations in memory until you switch vaults or quit. **New chat** clears the selected conversation locally. **Stop waiting** discards the reply. It cannot undo a request or stop work already running on the server.
+Each send includes that provider's previous messages and attachments. Bloodsidian keeps the two conversations in memory until you switch vaults or quit. **New chat** clears the selected conversation locally. **Stop waiting** discards the reply. It cannot undo a request or stop work already running on the server.
 
 Attachments are limited to 32 KiB each. A chat holds up to 40 replies and each request can contain up to 128 KiB of JSON.
 
@@ -205,7 +207,7 @@ Attachments are limited to 32 KiB each. A chat holds up to 40 replies and each r
 
 ## Download
 
-On 64-bit Windows, download `bloodvault.exe` from the [latest release](https://github.com/DevModee/BloodVault/releases/latest) to run it directly, or use the [installer](#windows-installation-and-automatic-updates) for a Start menu shortcut. Both update automatically by default. The file is unsigned, so SmartScreen may warn the first time. Its SHA-256 is in the release.
+On 64-bit Windows, download `bloodsidian.exe` from the [latest release](https://github.com/ShuhaibNC/Bloodsidian/releases/latest) to run it directly, or use the [installer](#windows-installation-and-automatic-updates) for a Start menu shortcut. Both update automatically by default. The file is unsigned, so SmartScreen may warn the first time. Its SHA-256 is in the release.
 
 The same release has builds for Linux (x86_64, glibc 2.38 or newer, Vulkan) and macOS (Apple Silicon, 15 or newer, not signed). They are experimental: CI builds them and they pass the tests, but nobody has used them by hand yet. Each one has a `README.txt` with how to run it. On Linux the folder picker and web links do not work yet, so give the folder on the command line.
 
@@ -213,39 +215,39 @@ The same release has builds for Linux (x86_64, glibc 2.38 or newer, Vulkan) and 
 
 Starting with 0.7.6, the portable executable checks GitHub for a stable update in the background when you close the app. It waits 24 hours after a successful check. Older portable copies need one manual download to get this feature.
 
-Keep the executable in a writable folder. The updater uses Windows PowerShell, verifies the download's SHA-256 and product version, and replaces the executable in place. Your filename stays the same. The previous version is saved alongside it as `bloodvault.exe.previous`. If a check or download fails, the next exit retries. No scheduled task is created.
+Keep the executable in a writable folder. The updater uses Windows PowerShell, verifies the download's SHA-256 and product version, and replaces the executable in place. Your filename stays the same. The previous version is saved alongside it as `bloodsidian.exe.previous`. If a check or download fails, the next exit retries. No scheduled task is created.
 
-To disable checks, create an empty file named `bloodvault.exe.no-update` next to the executable. If you renamed it, append `.no-update` to its full filename. Delete that file to resume updates. You can also set `BLOODVAULT_NO_UPDATE=1` before launching. Command-line queries such as `--version` never check for updates.
+To disable checks, create an empty file named `bloodsidian.exe.no-update` next to the executable. If you renamed it, append `.no-update` to its full filename. Delete that file to resume updates. You can also set `BLOODSIDIAN_NO_UPDATE=1` before launching. Command-line queries such as `--version` never check for updates.
 
 ### Windows installation and automatic updates
 
-Download [Install-BloodVault.ps1](https://github.com/DevModee/BloodVault/releases/latest/download/Install-BloodVault.ps1) from the official release. Review the script and compare its SHA-256 with the release checksums. From that directory in PowerShell, run
+Download [Install-Bloodsidian.ps1](https://github.com/ShuhaibNC/Bloodsidian/releases/latest/download/Install-Bloodsidian.ps1) from the official release. Review the script and compare its SHA-256 with the release checksums. From that directory in PowerShell, run
 
 ```powershell
-.\Install-BloodVault.ps1
+.\Install-Bloodsidian.ps1
 ```
 
-The script installs the latest stable Windows build under `%LOCALAPPDATA%\Programs\BloodVault` and adds a Start menu shortcut for the current user. **Automatic updates are on by default.** If you installed an earlier version without updates, run the new installer once to enable them.
+The script installs the latest stable Windows build under `%LOCALAPPDATA%\Programs\Bloodsidian` and adds a Start menu shortcut for the current user. **Automatic updates are on by default.** If you installed an earlier version without updates, run the new installer once to enable them.
 
-At sign-in and daily at noon, a scheduled task checks GitHub for the latest stable release. It verifies the executable's SHA-256 and version before replacing the old file, kept as `bloodvault.previous`. If the app is running, the task waits until the next check. It sends no notes or vault paths.
+At sign-in and daily at noon, a scheduled task checks GitHub for the latest stable release. It verifies the executable's SHA-256 and version before replacing the old file, kept as `bloodsidian.previous`. If the app is running, the task waits until the next check. It sends no notes or vault paths.
 
-- `-NoAutoUpdate` skips scheduling or disables an existing update task. You can also disable **BloodVault Update** followed by your user SID in Task Scheduler. Reinstalling keeps a disabled task off. Use `-AutoUpdate` to turn it back on.
-- `-Associate` registers the app for `.md` and `.markdown`. An existing Windows default may still take priority. To change it, choose BloodVault under **Settings > Apps > Default apps** for each extension.
-- `-DefaultVault` pins a startup folder in `%APPDATA%\BloodVault\default-vault.txt`. Delete that settings file to resume opening the last folder.
+- `-NoAutoUpdate` skips scheduling or disables an existing update task. You can also disable **Bloodsidian Update** followed by your user SID in Task Scheduler. Reinstalling keeps a disabled task off. Use `-AutoUpdate` to turn it back on.
+- `-Associate` registers the app for `.md` and `.markdown`. An existing Windows default may still take priority. To change it, choose Bloodsidian under **Settings > Apps > Default apps** for each extension.
+- `-DefaultVault` pins a startup folder in `%APPDATA%\Bloodsidian\default-vault.txt`. Delete that settings file to resume opening the last folder.
 
 ### Opening a note
 
 Pass a folder or a note path on the command line. Opening a note selects it inside the nearest folder containing `.obsidian`. For a loose file the app indexes its containing folder, including subfolders. A file argument takes precedence over the pinned folder.
 
-In dark mode, vaults with the `aeros-editorial` snippet enabled in Obsidian use a native palette with amber accents, colored folder markers and heading styles. BloodVault does not execute CSS.
+In dark mode, vaults with the `aeros-editorial` snippet enabled in Obsidian use a native palette with amber accents, colored folder markers and heading styles. Bloodsidian does not execute CSS.
 
 ## Build
 
 You need Blood 0.0.27, and Clang and LLD 22 for the UI package, the plugin engine and the native file creation time helper. Chat uses WinHTTP on Windows and libcurl on macOS and Linux. On Ubuntu, install `libcurl4-openssl-dev` to build.
 
 ```sh
-blood build -o dist/bloodvault.exe
-dist/bloodvault.exe path/to/vault
+blood build -o dist/bloodsidian.exe
+dist/bloodsidian.exe path/to/vault
 ```
 
 With no arguments it opens the pinned folder, the last folder or the folder picker. Run the tests with `blood test src`.
@@ -254,9 +256,9 @@ A program built that way needs the Visual C++ runtime and skips portable updates
 
 ## Measurements
 
-BloodVault 0.7.0 and Obsidian 1.16.2 on 5,000 generated notes (10 MB). Ryzen 5 5600G, integrated graphics, 16 GB, Windows 11 build 26200, Blood 0.0.25, December 29, 2026. These are local measurements on a shared desktop.
+Bloodsidian, measured as BloodVault 0.7.0, and Obsidian 1.16.2 on 5,000 generated notes (10 MB). Ryzen 5 5600G, integrated graphics, 16 GB, Windows 11 build 26200, Blood 0.0.25, December 29, 2026. These are local measurements on a shared desktop.
 
-| | BloodVault | Obsidian |
+| | Bloodsidian | Obsidian |
 | :--- | ---: | ---: |
 | Size on disk | 5.7 MB | 406.4 MB |
 | First window, median of 5 | 127.1 ms | 733.3 ms |
@@ -270,11 +272,11 @@ BloodVault 0.7.0 and Obsidian 1.16.2 on 5,000 generated notes (10 MB). Ryzen 5 5
 
 [Raw measurements](bench/results-0.7.0-2026-12-29-radeon.jsonl). Each app got one warm-up launch. Indexing was measured separately with a fresh Obsidian profile. Obsidian indexes more kinds of data and keeps a cache. Size on disk counts its installed folder, excluding the separate profile update. Memory sums the app's processes after 15 seconds. Idle CPU measures the next four seconds. MB are decimal.
 
-All five searches returned matching note counts. BloodVault times the search function. Obsidian times its search pane through completion, including collecting matches inside each note. These timings cover different amounts of work.
+All five searches returned matching note counts. Bloodsidian times the search function. Obsidian times its search pane through completion, including collecting matches inside each note. These timings cover different amounts of work.
 
 ### Dataview on the same fixture
 
-Each row shows the median of five in-process evaluations on BloodVault's loaded index. Times include parsing and building result rows and exclude drawing. Obsidian ran without community plugins, so these are single-app timings.
+Each row shows the median of five in-process evaluations on Bloodsidian's loaded index. Times include parsing and building result rows and exclude drawing. Obsidian ran without community plugins, so these are single-app timings.
 
 | Query | Rows | Median |
 | :--- | ---: | ---: |
@@ -286,17 +288,17 @@ Each row shows the median of five in-process evaluations on BloodVault's loaded 
 
 ```sh
 python bench/generate_vault.py
-dist/bloodvault.exe --bench bench/vault "dv:LIST FROM #garden" "dv:TABLE created FROM #garden OR #active WHERE created >= date(2021-01-01) SORT created DESC LIMIT 30" "dv:TASK WHERE !completed"
+dist/bloodsidian.exe --bench bench/vault "dv:LIST FROM #garden" "dv:TABLE created FROM #garden OR #active WHERE created >= date(2021-01-01) SORT created DESC LIMIT 30" "dv:TASK WHERE !completed"
 python bench/bench.py --out bench/results.jsonl
 ```
 
-Before the fix, BloodVault used [90.62% of one core at idle](bench/results-0.7.0-2026-12-29.jsonl) on this PC. A separate trace pointed to a worker in the AMD display driver (`amdxc64.dll`, driver package 31.0.21925.1001). BloodVault now checks CPU use during the first quiet interval with that driver loaded. If it reaches 10% of a core, the window requests up to 160 redraws once, for at most three seconds. Hardware acceleration stays on. The table above includes this change.
+Before the fix, Bloodsidian used [90.62% of one core at idle](bench/results-0.7.0-2026-12-29.jsonl) on this PC. A separate trace pointed to a worker in the AMD display driver (`amdxc64.dll`, driver package 31.0.21925.1001). Bloodsidian now checks CPU use during the first quiet interval with that driver loaded. If it reaches 10% of a core, the window requests up to 160 redraws once, for at most three seconds. Hardware acceleration stays on. The table above includes this change.
 
 ## What stays inside the folder
 
 File operations refuse parent segments, absolute paths, drive letters, alternate streams and device names. Relative links like `[note](../Note.md)` resolve against the index only when the destination is still inside the vault. A `[[../../secret]]` link does nothing. Junctions and symbolic links are not followed. `node_modules` and every folder whose name starts with a dot, such as `.git` and `.obsidian`, are skipped.
 
-Only `http` and `https` links open, in your browser. `javascript:`, `file:` and program paths are refused. The editor contacts the network when you send a message in [optional chat](#optional-chat). The [portable](#portable-windows-updates) and [installed](#windows-installation-and-automatic-updates) Windows updaters contact GitHub separately unless disabled. Outside the vault the editor stores recovery copies, the path of the last folder, the theme, when to ask for a GitHub star, and the tabs open in each one with your place in each note, in `%APPDATA%\BloodVault`. The settings in `.obsidian` are read and never written, and which plugins you turned on is kept in `%APPDATA%\BloodVault` too.
+Only `http` and `https` links open, in your browser. `javascript:`, `file:` and program paths are refused. The editor contacts the network when you send a message in [optional chat](#optional-chat). The [portable](#portable-windows-updates) and [installed](#windows-installation-and-automatic-updates) Windows updaters contact GitHub separately unless disabled. Outside the vault the editor stores recovery copies, the path of the last folder, the theme, when to ask for a GitHub star, and the tabs open in each one with your place in each note, in `%APPDATA%\Bloodsidian`. The settings in `.obsidian` are read and never written, and which plugins you turned on is kept in `%APPDATA%\Bloodsidian` too.
 
 ## Limits
 

@@ -7,7 +7,7 @@ priv const WEEK: u64 = 7 * 24 * 12
 priv fn folder(root: str) -> Option<str> needs { std.sys.Env } {
     let home = std.sys.config_dir()?
     if home.is_empty() || root.is_empty() { return .None }
-    .Some(std.path.join(home, "BloodVault/recovery/${std.hash.xxh64(root, 0)}"))
+    .Some(std.path.join(home, "Bloodsidian/recovery/${std.hash.xxh64(root, 0)}"))
 }
 
 priv fn prefix(path: str) -> str { "${std.hash.xxh64(path, 0)}-" }

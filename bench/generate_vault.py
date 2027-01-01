@@ -12,7 +12,7 @@ import hashlib
 import pathlib
 import random
 
-MARK = ".bloodvault-fixture"
+MARK = ".bloodsidian-fixture"
 
 SUBJECTS = {
     "Garden": ["tomato", "basil", "compost", "raised bed", "drip line", "seedling", "mulch", "greenhouse", "pruning", "soil test"],

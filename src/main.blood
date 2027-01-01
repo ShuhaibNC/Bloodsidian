@@ -1,8 +1,8 @@
-/// BloodVault: `bloodvault [FOLDER|NOTE.md|NOTE.markdown]` opens a window, `bloodvault --bench FOLDER` measures without one.
+/// Bloodsidian: `bloodsidian [FOLDER|NOTE.md|NOTE.markdown]` opens a window, `bloodsidian --bench FOLDER` measures without one.
 namespace vault
 
 priv const VERSION: str = "0.7.8"
-priv const USAGE: str = "usage: bloodvault [FOLDER|NOTE.md|NOTE.markdown]\n       bloodvault --bench FOLDER [QUERY ...]\n       bloodvault --version\n"
+priv const USAGE: str = "usage: bloodsidian [FOLDER|NOTE.md|NOTE.markdown]\n       bloodsidian --bench FOLDER [QUERY ...]\n       bloodsidian --version\n"
 
 @derive(Copy, Eq, Show)
 priv enum Win { Main }
@@ -52,7 +52,7 @@ priv fn complain(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(tex
 
 priv fn shell(s: vault.app.State, mut sh: ui.app.Shell<Win, vault.app.Msg>) {
     let name = vault.path.file_name(std.text.replace_ascii_byte(s.root, '\\', '/'))
-    let title = if name.is_empty() { "BloodVault" } else { "$name - BloodVault" }
+    let title = if name.is_empty() { "Bloodsidian" } else { "$name - Bloodsidian" }
     sh.window_with(.Main, title, ui.app.WindowSpec {
         theme: if s.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }
         kind: .Standard {
@@ -175,7 +175,7 @@ priv fn window(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Clock, 
 
 priv fn bench(root: str, queries: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks, vault.disk.Birth } {
     let got = vault.disk.load(root) catch {
-        std.sys.IoError { kind, path } => { complain("bloodvault: $path: $kind"); return 1 }
+        std.sys.IoError { kind, path } => { complain("bloodsidian: $path: $kind"); return 1 }
     }
     let total = got.list_ns + got.read_ns + got.link_ns
     say("{\"notes\":${got.index.len()},\"index_ms\":${total.to_f64() / 1.0e6},\"list_ms\":${got.list_ns.to_f64() / 1.0e6},\"read_ms\":${got.read_ns.to_f64() / 1.0e6},\"link_ms\":${got.link_ns.to_f64() / 1.0e6}}\n")
@@ -224,9 +224,9 @@ pub fn parse(args: Vec<str>) -> Command {
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth } {
         match parse(std.os.args()) {
-            .Version => { say("bloodvault $VERSION\n"); 0 }
+            .Version => { say("bloodsidian $VERSION\n"); 0 }
             .Help => { say(USAGE); 0 }
-            .Wrong { why } => { complain("bloodvault: $why\n$USAGE"); 2 }
+            .Wrong { why } => { complain("bloodsidian: $why\n$USAGE"); 2 }
             .Bench { folder, queries } => bench(folder, queries)
             .Open { folder } => {
                 let root = if folder.is_empty() { vault.work.last_vault() } else {

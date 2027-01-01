@@ -34,7 +34,7 @@ static void release(Chat *job) {
 static int post(Chat *job) {
     int result = -1;
     HINTERNET conn = NULL, req = NULL;
-    HINTERNET session = WinHttpOpen(L"BloodVault", WINHTTP_ACCESS_TYPE_NO_PROXY,
+    HINTERNET session = WinHttpOpen(L"Bloodsidian", WINHTTP_ACCESS_TYPE_NO_PROXY,
                                     WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session) return -1;
     if (!WinHttpSetTimeouts(session, 5000, 5000, 10000, 120000)) goto out;

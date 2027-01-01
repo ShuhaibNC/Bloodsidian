@@ -97,7 +97,7 @@ priv const ALT: ui.Mods = ui.Mods { opt: true }
 
 test "control-v on a canvas places clipboard image under the pointer" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         put(tmp.path(), "Board.canvas", "{\"nodes\":[]}")?
@@ -126,7 +126,7 @@ test "control-v on a canvas places clipboard image under the pointer" {
 
 test "control-v on a fitted canvas keeps the camera and lands under the pointer" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         put(tmp.path(), "Board.canvas", "{\"nodes\":[]}")?
@@ -155,7 +155,7 @@ test "control-v on a fitted canvas keeps the camera and lands under the pointer"
 
 test "canvas click, drag and Delete reach the board and disk" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         put(tmp.path(), "Board.canvas", "{\"nodes\":[{\"id\":\"a\",\"type\":\"file\",\"file\":\"a.png\",\"x\":0,\"y\":0,\"width\":200,\"height\":100},{\"id\":\"b\",\"type\":\"file\",\"file\":\"b.png\",\"x\":400,\"y\":0,\"width\":200,\"height\":100}],\"edges\":[]}")?
         let d = open(tmp.path())?
@@ -206,7 +206,7 @@ test "canvas click, drag and Delete reach the board and disk" {
 
 test "every button in the window does its job" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         assert d.s.active_path() == "Home.md"
@@ -298,7 +298,7 @@ test "every button in the window does its job" {
 
 test "links and task boxes in the preview take the pointer" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         let y0: f32 = 80.0 + vault.app.PAD_TOP
@@ -316,7 +316,7 @@ test "links and task boxes in the preview take the pointer" {
 
 test "the keyboard alone finds, opens, edits and saves" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         let d = open(root)?
@@ -361,7 +361,7 @@ test "the keyboard alone finds, opens, edits and saves" {
 
 test "the wheel scrolls the file list and the backlinks" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         for i in 0..60 { put(tmp.path(), "Note $i.md", "See [[Home]].\n")? }
         let d = open(tmp.path())?
@@ -379,7 +379,7 @@ test "the wheel scrolls the file list and the backlinks" {
 
 test "the wheel works over links and search results" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         put(tmp.path(), "Links.md", "[[Home]] [[Home]] [[Home]] [[Home]] [[Home]] [[Home]] [[Home]] [[Home]] [[Home]] [[Home]] [[Home]] [[Home]]\n\n".repeat(60))?
         let d = open(tmp.path())?
@@ -406,7 +406,7 @@ test "the wheel works over links and search results" {
 
 test "the wheel scrolls the pane under the pointer" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         click(mut d, 100.0, 199.0)
@@ -425,7 +425,7 @@ test "the wheel scrolls the pane under the pointer" {
 
 test "the list under [[ takes the keyboard and the mouse" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         click(mut d, 914.0, 60.0)
@@ -455,7 +455,7 @@ test "the list under [[ takes the keyboard and the mouse" {
 
 test "copy on a rendered block keeps the original lines and leaves the caret alone" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let body = "Leé [[Plan]] y respondé. ".repeat(6)
         body.push("\n\n\tsecond line  ")
@@ -494,7 +494,7 @@ test "copy on a rendered block keeps the original lines and leaves the caret alo
 
 test "dragging over the reading view picks text" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         let k: u64 = 0
@@ -524,7 +524,7 @@ test "dragging over the reading view picks text" {
 
 test "the editor shows the note formatted and opens the block that is clicked" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         click(mut d, 914.0, 60.0)
@@ -565,7 +565,7 @@ test "the editor shows the note formatted and opens the block that is clicked" {
 
 test "chat targets the chosen provider and only attaches text on request" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         let original = d.s.tabs[0].buf.text.clone()
@@ -592,7 +592,7 @@ test "chat targets the chosen provider and only attaches text on request" {
 
 test "the task list opens from the window and its boxes can be clicked" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         press(mut d, .Char('l'), ui.Mods { cmd: true, shift: true })
@@ -610,7 +610,7 @@ test "the task list opens from the window and its boxes can be clicked" {
 
 test "the keys for today's note and for templates work from the window" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         put(tmp.path(), "Templates/List.md", "- [ ] pack\n")?
         let d = open(tmp.path())?
@@ -629,7 +629,7 @@ test "the keys for today's note and for templates work from the window" {
 
 test "the line that asks for a star takes its room from the panes and gives it back" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let d = open(tmp.path())?
         let bar = ui.key("root").child("frame").child("star")
@@ -676,7 +676,7 @@ priv fn drawn(d: Desk, text: str) -> u64 {
 
 test "the first line of a code block is drawn next to its copy button" {
     provide { std.sys.Host, std.tasks.PoolTasks, vault.disk.Birth, ui.WindowHost, ui.desktop.Host.Memory, vault.plugins.Js } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         put(tmp.path(), "Sample.md", "Title\n\n```text\nopening\nmiddle\n```\n\n```text\nalone\n```\n")?
         let d = open(tmp.path())?

@@ -8,7 +8,7 @@ priv fn put(root: str, rel: str, text: str) needs { std.sys.Fs } fails { std.sys
 
 test "load indexes notes and skips everything else" {
     provide { std.sys.Host, std.tasks.PoolTasks, Birth } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "Home.md", "[[Deep]] #x")?
@@ -29,7 +29,7 @@ test "load indexes notes and skips everything else" {
 
 test "save refuses to overwrite a file that changed on disk" {
     provide { std.sys.Host } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "N.md", "one\n")?
@@ -45,7 +45,7 @@ test "save refuses to overwrite a file that changed on disk" {
 
 test "a second save after the first is not a conflict" {
     provide { std.sys.Host } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "N.md", "\u{feff}a\r\nb\r\n")?
@@ -67,7 +67,7 @@ test "files that are not UTF-8 open read-only" {
 
 test "traversal never reads, writes or renames outside the vault" {
     provide { std.sys.Host } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let base = tmp.path().clone()
         let root = "$base/vault"
@@ -87,7 +87,7 @@ test "traversal never reads, writes or renames outside the vault" {
 
 test "create and rename never replace a note" {
     provide { std.sys.Host } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         assert create(root, "new/One.md", "1") is .Done(_)
@@ -102,7 +102,7 @@ test "create and rename never replace a note" {
 
 test "a save accounts for BOM and CRLF before crossing the read limit" {
     provide { std.sys.Host } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "Limit.md", "unchanged")?
@@ -120,7 +120,7 @@ test "a save accounts for BOM and CRLF before crossing the read limit" {
 
 test "a case-only rename cannot replace a different note" {
     provide { std.sys.Host } {
-        let tmp = std.r#test.TempDir.with_prefix("bloodvault")?
+        let tmp = std.r#test.TempDir.with_prefix("bloodsidian")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let root = tmp.path().clone()
         put(root, "plan.md", "a")?

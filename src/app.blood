@@ -27,7 +27,7 @@ pub const BAR_H: f32 = 40.0
 pub const FIND_H: f32 = 42.0
 pub const STATUS_H: f32 = 28.0
 pub const STAR_H: f32 = 34.0
-pub const REPOSITORY: str = "https://github.com/DevModee/BloodVault"
+pub const REPOSITORY: str = "https://github.com/ShuhaibNC/Bloodsidian"
 pub const SIDE_HEAD_H: f32 = 128.0
 pub const INFO_HEAD_H: f32 = 40.0
 priv const TEXT_MAX: f32 = 740.0
@@ -2164,7 +2164,7 @@ priv fn State.start_templates(mut s: State) -> bool {
 pub fn State.today(mut s: State, now: std.time.DateTime) {
     let rel = vault.daily.path(s.setup, s.ix.folders, now) ?? ""
     if rel.is_empty() {
-        s.say("The daily note settings in .obsidian give no file name BloodVault can use", true)
+        s.say("The daily note settings in .obsidian give no file name Bloodsidian can use", true)
         return
     }
     s.graph = .None

@@ -14,7 +14,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: anomalyco/blood/.github/actions/setup-blood@11baf5341b77ca33f3b8c3b06b41556ec37f63e9
+      - name: Install Blood
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-windows-x86_64.zip -OutFile "$env:RUNNER_TEMP\blood.zip"
+          Expand-Archive "$env:RUNNER_TEMP\blood.zip" -DestinationPath "$env:RUNNER_TEMP\blood"
+          Get-ChildItem -Recurse "$env:RUNNER_TEMP\blood" -Filter blood.exe | ForEach-Object { $_.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append }
+      - name: Blood version
+        run: blood --version
       - name: Build
         run: |
           blood pkg fetch

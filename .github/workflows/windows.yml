@@ -54,8 +54,9 @@ jobs:
           }
           '@
           Set-Content "$env:RUNNER_TEMP\wrap.cs" $src
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:"$env:RUNNER_TEMP\clang-wrap.exe" "$env:RUNNER_TEMP\wrap.cs"
-          "BLOOD_CC=$env:RUNNER_TEMP\clang-wrap.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\wrap" | Out-Null
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:"$env:RUNNER_TEMP\wrap\clang.exe" "$env:RUNNER_TEMP\wrap.cs"
+          "BLOOD_CC=$env:RUNNER_TEMP\wrap\clang.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build
         run: |
           blood pkg fetch

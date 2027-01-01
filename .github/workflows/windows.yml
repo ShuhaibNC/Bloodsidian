@@ -22,7 +22,17 @@ jobs:
           Get-ChildItem -Recurse "$env:RUNNER_TEMP\blood" -Filter blood.exe | ForEach-Object { $_.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append }
       - name: Blood version
         run: blood --version
+      - name: Install Clang 22
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/clang+llvm-22.1.8-x86_64-pc-windows-msvc.tar.xz -OutFile "$env:RUNNER_TEMP\llvm.tar.xz"
+          tar -xf "$env:RUNNER_TEMP\llvm.tar.xz" -C "$env:RUNNER_TEMP"
+          "$env:RUNNER_TEMP\clang+llvm-22.1.8-x86_64-pc-windows-msvc\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Clang version
+        run: clang --version
       - name: Build
+        env:
+          BLOOD_CC: clang
         run: |
           blood pkg fetch
           blood build -o dist/bloodsidian.exe

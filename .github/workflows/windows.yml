@@ -59,6 +59,9 @@ jobs:
           "BLOOD_CC=$env:RUNNER_TEMP\wrap\clang.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
           Move-Item "$env:ProgramFiles\LLVM\bin\clang.exe" "$env:ProgramFiles\LLVM\bin\clang-real.exe"
           Copy-Item "$env:RUNNER_TEMP\wrap\clang.exe" "$env:ProgramFiles\LLVM\bin\clang.exe"
+          Move-Item "$env:ProgramFiles\LLVM\bin\clang-cl.exe" "$env:ProgramFiles\LLVM\bin\clang-cl-real.exe"
+          Copy-Item "$env:RUNNER_TEMP\wrap\clang.exe" "$env:ProgramFiles\LLVM\bin\clang-cl.exe"
+          Set-Content "$env:ProgramFiles\LLVM\lib\clang\22\include\intrin.h" "#pragma once"
       - name: Build
         run: |
           blood pkg fetch

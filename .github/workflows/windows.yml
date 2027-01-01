@@ -43,7 +43,7 @@ jobs:
           class Wrap {
               static int Main(string[] args) {
                   var psi = new ProcessStartInfo();
-                  psi.FileName = @"C:\Program Files\LLVM\bin\clang.exe";
+                  psi.FileName = @"C:\Program Files\LLVM\bin\clang-real.exe";
                   var fixedArgs = args.Select(a => { if (a.StartsWith("@") && File.Exists(a.Substring(1))) { var t = File.ReadAllText(a.Substring(1)).Replace("-fno-gnu-inline-asm", "-fgnu-inline-asm"); var f = Path.Combine(Path.GetTempPath(), "wrap-" + Guid.NewGuid().ToString("N") + ".rsp"); File.WriteAllText(f, t); return "@" + f; } return a; }).ToArray();
                   psi.Arguments = "-fgnu-inline-asm " + string.Join(" ", fixedArgs.Where(a => a != "-fno-gnu-inline-asm").Select(a => "\"" + a.Replace("\"", "\\\"") + "\""));
                   psi.UseShellExecute = false;
@@ -57,6 +57,8 @@ jobs:
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\wrap" | Out-Null
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:"$env:RUNNER_TEMP\wrap\clang.exe" "$env:RUNNER_TEMP\wrap.cs"
           "BLOOD_CC=$env:RUNNER_TEMP\wrap\clang.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Move-Item "$env:ProgramFiles\LLVM\bin\clang.exe" "$env:ProgramFiles\LLVM\bin\clang-real.exe"
+          Copy-Item "$env:RUNNER_TEMP\wrap\clang.exe" "$env:ProgramFiles\LLVM\bin\clang.exe"
       - name: Build
         run: |
           blood pkg fetch

@@ -17,7 +17,7 @@ jobs:
       - name: Install Blood
         shell: pwsh
         run: |
-          Invoke-WebRequest https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-windows-x86_64.zip -OutFile "$env:RUNNER_TEMP\blood.zip"
+          Invoke-WebRequest https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-windows-x86_64.zip -OutFile "$env:RUNNER_TEMP\blood.zip"
           Expand-Archive "$env:RUNNER_TEMP\blood.zip" -DestinationPath "$env:RUNNER_TEMP\blood"
           Get-ChildItem -Recurse "$env:RUNNER_TEMP\blood" -Filter blood.exe | ForEach-Object { $_.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append }
       - name: Blood version
@@ -65,6 +65,8 @@ jobs:
           $msvcIntrin = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1 | ForEach-Object { Join-Path $_.FullName "include\intrin.h" }
           Copy-Item $msvcIntrin "$env:ProgramFiles\LLVM\lib\clang\22\include\intrin.h" -Force
       - name: Build
+        env:
+          BLOOD_TOOLCHAIN: local
         run: |
           blood pkg fetch
           blood build -o dist/bloodsidian.exe

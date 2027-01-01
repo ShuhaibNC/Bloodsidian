@@ -30,9 +30,29 @@ jobs:
           "$env:RUNNER_TEMP\clang+llvm-22.1.8-x86_64-pc-windows-msvc\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Clang version
         run: clang --version
+      - name: Clang wrapper
+        shell: pwsh
+        run: |
+          $src = @'
+          using System;
+          using System.Diagnostics;
+          using System.Linq;
+          class Wrap {
+              static int Main(string[] args) {
+                  var psi = new ProcessStartInfo();
+                  psi.FileName = Environment.GetEnvironmentVariable("RUNNER_TEMP") + @"\clang+llvm-22.1.8-x86_64-pc-windows-msvc\bin\clang.exe";
+                  psi.Arguments = string.Join(" ", args.Select(a => "\"" + a.Replace("\"", "\\\"") + "\"")) + " -fgnu-inline-asm";
+                  psi.UseShellExecute = false;
+                  var p = Process.Start(psi);
+                  p.WaitForExit();
+                  return p.ExitCode;
+              }
+          }
+          '@
+          Set-Content "$env:RUNNER_TEMP\wrap.cs" $src
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:"$env:RUNNER_TEMP\clang-wrap.exe" "$env:RUNNER_TEMP\wrap.cs"
+          "BLOOD_CC=$env:RUNNER_TEMP\clang-wrap.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build
-        env:
-          BLOOD_CC: clang
         run: |
           blood pkg fetch
           blood build -o dist/bloodsidian.exe

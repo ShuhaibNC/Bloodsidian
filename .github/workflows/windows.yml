@@ -26,8 +26,10 @@ jobs:
         shell: pwsh
         run: |
           Invoke-WebRequest https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/clang+llvm-22.1.8-x86_64-pc-windows-msvc.tar.xz -OutFile "$env:RUNNER_TEMP\llvm.tar.xz"
-          tar -xf "$env:RUNNER_TEMP\llvm.tar.xz" -C "$env:ProgramFiles"
-          "$env:ProgramFiles\clang+llvm-22.1.8-x86_64-pc-windows-msvc\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          tar -xf "$env:RUNNER_TEMP\llvm.tar.xz" -C "$env:RUNNER_TEMP"
+          if (Test-Path "$env:ProgramFiles\LLVM") { Remove-Item -Recurse -Force "$env:ProgramFiles\LLVM" }
+          Move-Item "$env:RUNNER_TEMP\clang+llvm-22.1.8-x86_64-pc-windows-msvc" "$env:ProgramFiles\LLVM"
+          "$env:ProgramFiles\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Clang version
         run: clang --version
       - name: Clang wrapper
@@ -40,7 +42,7 @@ jobs:
           class Wrap {
               static int Main(string[] args) {
                   var psi = new ProcessStartInfo();
-                  psi.FileName = @"C:\Program Files\clang+llvm-22.1.8-x86_64-pc-windows-msvc\bin\clang.exe";
+                  psi.FileName = @"C:\Program Files\LLVM\bin\clang.exe";
                   psi.Arguments = "-fgnu-inline-asm " + string.Join(" ", args.Where(a => a != "-fno-gnu-inline-asm").Select(a => "\"" + a.Replace("\"", "\\\"") + "\""));
                   psi.UseShellExecute = false;
                   var p = Process.Start(psi);

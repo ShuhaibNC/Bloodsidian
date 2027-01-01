@@ -68,6 +68,7 @@ jobs:
         env:
           BLOOD_TOOLCHAIN: local
         run: |
+          blood pkg update
           blood pkg fetch
           blood build -o dist/bloodsidian.exe
       - name: Version

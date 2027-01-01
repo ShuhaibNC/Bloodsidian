@@ -46,7 +46,7 @@ jobs:
       - name: Build
         run: |
           blood pkg fetch
-          blood build -o dist/bloodvault
+          blood build -o dist/bloodsidian
           cp "$WGPU_LIB" dist/
       - name: Test
         run: blood test src
@@ -56,14 +56,14 @@ jobs:
         run: |
           python3 bench/generate_vault.py "$RUNNER_TEMP/Notes" --notes 200
           xvfb-run -a -s "-screen 0 1280x800x24" sh -c \
-            'dist/bloodvault "$RUNNER_TEMP/Notes" > app.log 2>&1 & pid=$!; sleep 15; import -window root shot-linux.png; kill $pid; true'
+            'dist/bloodsidian "$RUNNER_TEMP/Notes" > app.log 2>&1 & pid=$!; sleep 15; import -window root shot-linux.png; kill $pid; true'
           cat app.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: linux
           path: |
-            dist/bloodvault
+            dist/bloodsidian
             dist/libwgpu_native.so
             shot-linux.png
 
@@ -87,14 +87,14 @@ jobs:
       - name: Build
         run: |
           blood pkg fetch
-          blood build -o dist/bloodvault
-          otool -l dist/bloodvault | grep -A4 LC_BUILD_VERSION
+          blood build -o dist/bloodsidian
+          otool -l dist/bloodsidian | grep -A4 LC_BUILD_VERSION
       - name: Test
         run: blood test src
       - name: Open a window and take a picture of it
         run: |
           python3 bench/generate_vault.py "$RUNNER_TEMP/Notes" --notes 200
-          dist/bloodvault "$RUNNER_TEMP/Notes" > app.log 2>&1 &
+          dist/bloodsidian "$RUNNER_TEMP/Notes" > app.log 2>&1 &
           pid=$!
           sleep 15
           screencapture -x shot-mac.png
@@ -105,5 +105,5 @@ jobs:
         with:
           name: ${{ matrix.os }}
           path: |
-            dist/bloodvault
+            dist/bloodsidian
             shot-mac.png

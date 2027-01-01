@@ -61,7 +61,9 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\wrap\clang.exe" "$env:ProgramFiles\LLVM\bin\clang.exe"
           Move-Item "$env:ProgramFiles\LLVM\bin\clang-cl.exe" "$env:ProgramFiles\LLVM\bin\clang-cl-real.exe"
           Copy-Item "$env:RUNNER_TEMP\wrap\clang.exe" "$env:ProgramFiles\LLVM\bin\clang-cl.exe"
-          Set-Content "$env:ProgramFiles\LLVM\lib\clang\22\include\intrin.h" "#pragma once"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $msvcIntrin = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1 | ForEach-Object { Join-Path $_.FullName "include\intrin.h" }
+          Copy-Item $msvcIntrin "$env:ProgramFiles\LLVM\lib\clang\22\include\intrin.h" -Force
       - name: Build
         run: |
           blood pkg fetch

@@ -827,19 +827,21 @@ priv fn graph_cycle(th: Look, mut v: ui.View<vault.app.Msg>, key: str, label: st
     }
 }
 
-/// A setting row with minus and plus, after GraphMD's sliders.
-priv fn graph_setting(th: Look, mut v: ui.View<vault.app.Msg>, key: str, label: str, value: str, w: f32, row: u64) {
+/// A setting row with a slider: name, slider, value.
+priv fn graph_setting(th: Look, mut v: ui.View<vault.app.Msg>, key: str, label: str, value: f32, lo: f32, hi: f32, step: f32, w: f32, row: u64) {
     v.row(key, ui.Box { w: fixed(w), h: fixed(24.0), align: .Center, gap: 4.0 }) { mut v =>
-        let shown = fit(mut v, label, w - 108.0, 12.5, 0)
-        v.col("label", ui.Box { w: fixed(w - 108.0), h: .Fill }) { mut v =>
-            put(mut v, shown, 0.0, 12.0, w - 108.0, 12.5, 0, th.soft)
+        let label_w = 66.0
+        let shown = fit(mut v, label, label_w, 12.5, 0)
+        v.col("label", ui.Box { w: fixed(label_w), h: .Fill }) { mut v =>
+            put(mut v, shown, 0.0, 12.0, label_w, 12.5, 0, th.soft)
         }
-        choice(th, mut v, "down", "-", 24.0, 22.0, false, .GraphControl { action: vault.graph.ACT_SETTING, arg: row * 2 })
-        v.col("value", ui.Box { w: fixed(48.0), h: .Fill }) { mut v =>
-            let tw = v.measure_text(value, ui.Font.sized(12.0, 1))
-            put(mut v, value, (48.0 - tw) / 2.0, 12.0, tw, 12.0, 1, th.text)
+        let slider_w = w - label_w - 44.0
+        ui.kit.slider(mut v, "slider", label, value, ui.kit.SliderSpec { min: lo, max: hi, step, width: slider_w }, if th.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark }, |x| { .GraphSetting { row, value: x } })
+        v.col("value", ui.Box { w: fixed(36.0), h: .Fill }) { mut v =>
+            let text = setting_text(value)
+            let tw = v.measure_text(text, ui.Font.sized(12.0, 1))
+            put(mut v, text, 36.0 - tw, 12.0, tw, 12.0, 1, th.text)
         }
-        choice(th, mut v, "up", "+", 24.0, 22.0, false, .GraphControl { action: vault.graph.ACT_SETTING, arg: row * 2 + 1 })
     }
 }
 
@@ -924,19 +926,22 @@ priv fn graph_panel(th: Look, g: vault.graph.Graph, mut v: ui.View<vault.app.Msg
                     v.row("clear", ui.Box { w: fixed(col_w), h: fixed(24.0), align: .Center }) { mut v =>
                         choice(th, mut v, "pick", "Clear filters", col_w, 22.0, false, .GraphControl { action: vault.graph.ACT_CLEAR, arg: 0 })
                     }
+                    v.row("reset", ui.Box { w: fixed(col_w), h: fixed(24.0), align: .Center }) { mut v =>
+                        choice(th, mut v, "pick", "Reset settings", col_w, 22.0, false, .GraphControl { action: vault.graph.ACT_RESET, arg: 0 })
+                    }
                 }
                 v.col("forces", ui.Box { w: fixed(col_w), h: .Fill, gap: 2.0 }) { mut v =>
                     v.col("forces-head", ui.Box { w: fixed(col_w), h: fixed(20.0) }) { mut v =>
                         put(mut v, "Display and forces", 0.0, 10.0, col_w, 12.0, 2, th.muted)
                     }
-                    graph_setting(th, mut v, "node", "Node size", setting_text(g.settings.node_size), col_w, vault.graph.SET_NODE)
-                    graph_setting(th, mut v, "text", "Text size", setting_text(g.settings.text_size), col_w, vault.graph.SET_TEXT)
-                    graph_setting(th, mut v, "fade", "Text fade", setting_text(g.settings.text_fade), col_w, vault.graph.SET_FADE)
-                    graph_setting(th, mut v, "linkw", "Link width", setting_text(g.settings.link_thickness), col_w, vault.graph.SET_LINK_W)
-                    graph_setting(th, mut v, "center", "Center force", setting_text(g.settings.center_force), col_w, vault.graph.SET_CENTER)
-                    graph_setting(th, mut v, "repel", "Repel force", setting_text(g.settings.repel_force), col_w, vault.graph.SET_REPEL)
-                    graph_setting(th, mut v, "linkf", "Link force", setting_text(g.settings.link_force), col_w, vault.graph.SET_LINK_F)
-                    graph_setting(th, mut v, "linkd", "Link distance", setting_text(g.settings.link_distance), col_w, vault.graph.SET_LINK_D)
+                    graph_setting(th, mut v, "node", "Node size", g.settings.node_size, 0.4, 2.5, 0.05, col_w, vault.graph.SET_NODE)
+                    graph_setting(th, mut v, "text", "Text size", g.settings.text_size, 0.5, 2.0, 0.05, col_w, vault.graph.SET_TEXT)
+                    graph_setting(th, mut v, "fade", "Text fade", g.settings.text_fade, -3.0, 3.0, 0.1, col_w, vault.graph.SET_FADE)
+                    graph_setting(th, mut v, "linkw", "Link width", g.settings.link_thickness, 0.2, 4.0, 0.1, col_w, vault.graph.SET_LINK_W)
+                    graph_setting(th, mut v, "center", "Center", g.settings.center_force, 0.0, 1.0, 0.01, col_w, vault.graph.SET_CENTER)
+                    graph_setting(th, mut v, "repel", "Repel", g.settings.repel_force, 0.0, 20.0, 0.5, col_w, vault.graph.SET_REPEL)
+                    graph_setting(th, mut v, "linkf", "Link force", g.settings.link_force, 0.0, 1.0, 0.01, col_w, vault.graph.SET_LINK_F)
+                    graph_setting(th, mut v, "linkd", "Distance", g.settings.link_distance, 30.0, 400.0, 5.0, col_w, vault.graph.SET_LINK_D)
                 }
             }
         }
@@ -1087,7 +1092,7 @@ priv fn graph_pane(th: Look, s: vault.app.State, g: vault.graph.Graph, mut v: ui
             if hot {
                 if lit.len() < 600 { segment(mut lit, ax, ay, bx, by, thin + 0.45, tint(th, th.red, 0.9)) }
             } else {
-                let base_alpha = if focusing { 0.05 } else if visible_edges > 4000 { 0.13 } else { 0.26 }
+                let base_alpha = if focusing { 0.05 } else if visible_edges > 4000 { 0.15 } else { 0.32 }
                 let ink = if kind == vault.graph.TAG_EDGE { tint(th, 0x8a5cf6, base_alpha + 0.08) } else { tint(th, 0xaab0bb, base_alpha) }
                 if halves {
                     segment(mut tris, ax, ay, bx, by, thin, ink)

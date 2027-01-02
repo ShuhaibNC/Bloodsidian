@@ -81,16 +81,27 @@ test "search, local, orphan and timeline filters compose" {
 test "settings adjust, persist as text and cycle colour mode" {
     let g = clustered()
     assert g.control(vault.graph.ACT_SETTING, vault.graph.SET_REPEL * 2 + 1)
-    assert g.settings.repel_force == 11.0
+    assert g.settings.repel_force == 12.0
     assert g.control(vault.graph.ACT_SETTING, vault.graph.SET_REPEL * 2)
-    assert g.settings.repel_force == 10.0
+    assert g.settings.repel_force == 11.0
     assert g.control(vault.graph.ACT_COLOR, 0)
     assert g.settings.color_mode == vault.graph.BY_COMMUNITY
     let kept = vault.graph.Settings.decode(g.settings.encode())
-    assert kept.repel_force == 10.0 && kept.color_mode == vault.graph.BY_COMMUNITY
+    assert kept.repel_force == 11.0 && kept.color_mode == vault.graph.BY_COMMUNITY
     assert kept.show_tags && kept.show_orphans
-    let damaged = vault.graph.Settings.decode("repel_force=999\nnode_size=nope\n")
-    assert damaged.repel_force == 20.0 && damaged.node_size == 1.0
+    let damaged = vault.graph.Settings.decode("v=2\nrepel_force=999\nnode_size=nope\n")
+    assert damaged.repel_force == 20.0 && damaged.node_size == 1.15
+    // Settings saved before the tuned defaults reset to them.
+    let old = vault.graph.Settings.decode("repel_force=3\n")
+    assert old.repel_force == 11.0 && old.text_fade == -0.6
+    // Sliders set absolute values, clamped.
+    assert g.set_setting(vault.graph.SET_FADE, 1.5)
+    assert g.settings.text_fade == 1.5
+    assert g.set_setting(vault.graph.SET_REPEL, 999.0)
+    assert g.settings.repel_force == 20.0
+    // Reset returns to the tuned defaults.
+    assert g.control(vault.graph.ACT_RESET, 0)
+    assert g.settings.repel_force == 11.0 && g.settings.text_fade == -0.6
 }
 
 test "the layout cools down and pulls linked notes together" {
@@ -154,6 +165,12 @@ test "the wheel zooms around the pointer and labels fade with zoom" {
     assert g.label_alpha(0) == 1.0
     g.zoom = 2.0
     assert g.label_alpha(1) == 1.0
+    // Text fade is a threshold: higher hides labels until more zoom.
+    g.zoom = 0.6
+    g.settings.text_fade = -1.0
+    let shown = g.label_alpha(1)
+    g.settings.text_fade = 1.0
+    assert shown > 0.5 && g.label_alpha(1) == 0.0
 }
 
 test "positions, settings and selection carry over an index change" {

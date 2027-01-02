@@ -29,6 +29,7 @@ pub const ACT_GROUP: u8 = 11
 pub const ACT_SETTING: u8 = 12
 pub const ACT_COMMUNITY: u8 = 13
 pub const ACT_DESELECT: u8 = 14
+pub const ACT_RESET: u8 = 15
 /// Panel size the view draws and the app keeps pointer events out of.
 pub const PANEL_W: f32 = 460.0
 pub const PANEL_H: f32 = 280.0
@@ -42,27 +43,32 @@ pub const SET_REPEL: u64 = 5
 pub const SET_LINK_F: u64 = 6
 pub const SET_LINK_D: u64 = 7
 
-/// The GraphMD display and force settings, with its defaults.
+/// The GraphMD display and force settings. Defaults are tuned to look good at
+/// fit zoom in a mid-size vault: labels readable, edges quiet, clusters spread
+/// without flying apart. `text_fade` is a threshold: higher hides labels until
+/// you zoom further in, lower shows them sooner.
 @derive(Copy)
 pub struct Settings {
-    pub node_size: f32 = 1.0
-    pub text_size: f32 = 1.0
-    pub text_fade: f32 = 0.0
-    pub link_thickness: f32 = 1.0
-    pub center_force: f32 = 0.1
-    pub repel_force: f32 = 10.0
-    pub link_force: f32 = 0.5
-    pub link_distance: f32 = 90.0
+    pub node_size: f32 = 1.15
+    pub text_size: f32 = 0.95
+    pub text_fade: f32 = -0.6
+    pub link_thickness: f32 = 0.8
+    pub center_force: f32 = 0.08
+    pub repel_force: f32 = 11.0
+    pub link_force: f32 = 0.45
+    pub link_distance: f32 = 110.0
     pub show_tags: bool = true
     pub show_orphans: bool = true
     pub color_mode: u8 = 0
 }
 
 pub fn Settings.encode(s: Settings) -> str {
-    "node_size=${s.node_size}\ntext_size=${s.text_size}\ntext_fade=${s.text_fade}\nlink_thickness=${s.link_thickness}\ncenter_force=${s.center_force}\nrepel_force=${s.repel_force}\nlink_force=${s.link_force}\nlink_distance=${s.link_distance}\nshow_tags=${if s.show_tags { "1" } else { "0" }}\nshow_orphans=${if s.show_orphans { "1" } else { "0" }}\ncolor_mode=${s.color_mode}\n"
+    "v=2\nnode_size=${s.node_size}\ntext_size=${s.text_size}\ntext_fade=${s.text_fade}\nlink_thickness=${s.link_thickness}\ncenter_force=${s.center_force}\nrepel_force=${s.repel_force}\nlink_force=${s.link_force}\nlink_distance=${s.link_distance}\nshow_tags=${if s.show_tags { "1" } else { "0" }}\nshow_orphans=${if s.show_orphans { "1" } else { "0" }}\ncolor_mode=${s.color_mode}\n"
 }
 
 pub fn Settings.decode(text: str) -> Settings {
+    // Settings saved before the tuned defaults (no v=2) reset to them once.
+    if !text.contains("v=2") { return Settings {} }
     let s = Settings {}
     for line in text.split("\n") {
         let eq = line.find("=") catch { NotFound {} => continue }
@@ -92,7 +98,7 @@ priv fn clamp(v: f32, lo: f32, hi: f32) -> f32 {
 
 /// Vivid group colours, shared by the view and the SVG export.
 pub fn palette(i: u64) -> u32 {
-    let colors: Vec<u32> = [0xe5383b, 0x3b82f6, 0xf5c518, 0x22c55e, 0xa855f7, 0xf97316, 0x06b6d4, 0xec4899, 0x84cc16, 0x6366f1, 0x14b8a6, 0xeab308]
+    let colors: Vec<u32> = [0xe06c75, 0x61afef, 0xe5c07b, 0x98c379, 0xc678dd, 0xd19a66, 0x56b6c2, 0xf78c6c, 0xa9dc76, 0x82aaff, 0xffd866, 0x7fdbca]
     colors[i % colors.len()]
 }
 
@@ -828,8 +834,10 @@ pub fn Graph.radius(g: Graph, i: u64) -> f32 {
 /// and hovered points always keep their names.
 pub fn Graph.label_alpha(g: Graph, i: u64) -> f32 {
     if i.to_u32() == g.hover || i.to_u32() == g.selected { return 1.0 }
-    let at = g.zoom * std.f32.pow(2.0, g.settings.text_fade)
-    if at >= 1.1 { 1.0 } else if at <= 0.45 { 0.0 } else { (at - 0.45) / 0.65 }
+    // Threshold semantics: raising text_fade demands more zoom before labels
+    // appear; lowering it shows them sooner. Smooth ramp, no hard pop.
+    let at = g.zoom * std.f32.pow(2.0, -g.settings.text_fade)
+    if at >= 1.1 { 1.0 } else if at <= 0.35 { 0.0 } else { (at - 0.35) / 0.75 }
 }
 
 pub fn Graph.pick(g: Graph, x: f32, y: f32, w: f32, h: f32) -> u32 {
@@ -907,6 +915,25 @@ pub fn Graph.release(mut g: Graph, x: f32, y: f32, w: f32, h: f32) -> u32 {
 
 /// One control from the panel, legend or details. Returns true when a force or display
 /// setting changed and should be written down.
+/// Set one slider setting to an absolute value, clamped to its range.
+/// Returns true: the caller persists settings.
+pub fn Graph.set_setting(mut g: Graph, row: u64, value: f32) -> bool {
+    let s = g.settings
+    if row == SET_NODE { s.node_size = clamp(value, 0.4, 2.5) }
+    else if row == SET_TEXT { s.text_size = clamp(value, 0.5, 2.0) }
+    else if row == SET_FADE { s.text_fade = clamp(value, -3.0, 3.0) }
+    else if row == SET_LINK_W { s.link_thickness = clamp(value, 0.2, 4.0) }
+    else if row == SET_CENTER { s.center_force = clamp(value, 0.0, 1.0) }
+    else if row == SET_REPEL { s.repel_force = clamp(value, 0.0, 20.0) }
+    else if row == SET_LINK_F { s.link_force = clamp(value, 0.0, 1.0) }
+    else if row == SET_LINK_D { s.link_distance = clamp(value, 30.0, 400.0) }
+    else { return false }
+    g.settings = s
+    if row >= SET_CENTER { g.reheat(0.3) }
+    g.tick += 1
+    true
+}
+
 pub fn Graph.control(mut g: Graph, action: u8, arg: u64) -> bool {
     let setting = false
     match action {
@@ -956,6 +983,11 @@ pub fn Graph.control(mut g: Graph, action: u8, arg: u64) -> bool {
             g.isolate_community = if g.isolate_community == community { NONE } else { community }
         }
         ACT_DESELECT => g.selected = NONE
+        ACT_RESET => {
+            setting = true
+            g.settings = Settings {}
+            g.reheat(0.35)
+        }
         ACT_SETTING => {
             setting = true
             let up = arg % 2 == 1

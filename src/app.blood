@@ -180,6 +180,7 @@ pub enum Msg {
     GraphRelease { x: f32, y: f32 }
     GraphWheel { x: f32, y: f32, by: f32 }
     GraphControl { action: u8, arg: u64 }
+    GraphSetting { row: u64, value: f32 }
     GraphQuery { text: str }
     GraphExport { svg: bool }
     GraphOpenSelected
@@ -636,6 +637,17 @@ priv fn State.graph_control(mut s: State, action: u8, arg: u64) {
             s.jobs.push(.GraphSettings { text: g.settings.encode() })
         }
         g.frame(w, h)
+        s.graph = .Some(move g)
+    }
+}
+
+priv fn State.graph_setting(mut s: State, row: u64, value: f32) {
+    let open = std.mem.replace(mut s.graph, .None)
+    if move open is .Some(g) {
+        if g.set_setting(row, value) {
+            s.graph_settings = g.settings
+            s.jobs.push(.GraphSettings { text: g.settings.encode() })
+        }
         s.graph = .Some(move g)
     }
 }
@@ -1888,6 +1900,7 @@ pub fn update(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
         .GraphRelease { x, y } => s.touch_graph(.GraphRelease { x, y })
         .GraphWheel { x, y, by } => s.touch_graph(.GraphWheel { x, y, by })
         .GraphControl { action, arg } => s.graph_control(action, arg)
+        .GraphSetting { row, value } => s.graph_setting(row, value)
         .GraphQuery(text) => s.graph_query(text)
         .GraphExport(svg) => s.graph_export(svg)
         .GraphOpenSelected => s.graph_open_selected()

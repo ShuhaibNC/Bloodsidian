@@ -370,3 +370,18 @@ test "block HTML renders headings lists tables and drops scripts" {
     assert rules == 1 && heads == 1
     assert r.len() >= 10
 }
+
+test "html shapes render" {
+    assert lay("<p align=\"center\"><b>Hi</b> <span style=\"color:red\">red</span></p>", 700.0).text.contains("Hi")
+    assert lay("text <b>bold</b> more", 700.0).text.contains("bold")
+    assert lay("<div>\n<b>Hi</b>\n</div>", 700.0).text.contains("Hi")
+    assert lay("para\n<p>html para</p>", 700.0).text.contains("html para")
+    assert lay("<img src=\"pic.png\" alt=\"alt text\">", 700.0).wanted.len() == 1
+    assert lay("<details><summary>Sum</summary>body</details>", 700.0).text.contains("Sum")
+    assert lay("a<br>b", 700.0).text.contains("b")
+    assert lay("<center>mid</center>", 700.0).text.contains("mid")
+    assert lay("<font color=\"red\">red</font>", 700.0).text.contains("red")
+    assert lay("<u>under</u> plain", 700.0).text.contains("under")
+    assert lay("<div align=\"center\">\n\n**md bold**\n\n</div>", 700.0).text.contains("md bold")
+    assert lay("<p>one</p><p>two</p>", 700.0).text.contains("two")
+}

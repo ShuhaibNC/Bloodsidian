@@ -1,7 +1,7 @@
 /// Bloodsidian: a native Markdown vault app.
 Package {
     name: "bloodsidian"
-    version: "0.7.8"
+    version: "0.7.9"
     windows: Windows { icon: "docs/bloodsidian.ico", product: "Bloodsidian", description: "Bloodsidian" }
     src: "src"
     entry: "vault.main"

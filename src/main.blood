@@ -1,7 +1,7 @@
 /// Bloodsidian: `bloodsidian [FOLDER|NOTE.md|NOTE.markdown]` opens a window, `bloodsidian --bench FOLDER` measures without one.
 namespace vault
 
-priv const VERSION: str = "0.7.8"
+priv const VERSION: str = "0.7.9"
 priv const USAGE: str = "usage: bloodsidian [FOLDER|NOTE.md|NOTE.markdown]\n       bloodsidian --bench FOLDER [QUERY ...]\n       bloodsidian --version\n"
 
 @derive(Copy, Eq, Show)

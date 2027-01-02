@@ -43,6 +43,11 @@ pub struct Look {
     pub chip: bool = false
     pub highlighted: bool = false
     pub strike: bool = false
+    pub underline: bool = false
+    /// Baseline shift in points, positive up: sub and sup.
+    pub raise: f32 = 0.0
+    /// A colour of its own from HTML, 0 for the ink colour.
+    pub color: u32 = 0
 }
 
 pub struct Seg {
@@ -360,7 +365,7 @@ priv fn Flow.push(mut f: Flow, kind: Kind, h: f32, move segs: Vec<Seg>, soft: bo
 /// Puts a row's runs on one baseline inside a line `h` tall.
 priv fn seat(mut segs: Vec<Seg>, h: f32, size: f32) {
     let base = (h - size * 1.33) / 2.0 + size * 1.079
-    for i in 0..segs.len() { segs[i].y = base - ascent(segs[i].look) }
+    for i in 0..segs.len() { segs[i].y = base - ascent(segs[i].look) - segs[i].look.raise }
 }
 
 /// Puts the flowchart of `source` on the page. False when it is not one that can be drawn.
@@ -387,12 +392,18 @@ priv fn Flow.drawn(mut f: Flow, move drawing: vault.flow.Drawing) {
     f.push(.Chart { at }, h, [], false)
 }
 
-priv fn Flow.text(mut f: Flow, pieces: Vec<Piece>, h: f32, size: f32, mut fonts: Fonts) needs { Metrics } {
+/// `align`: 0 left, 1 center, 2 right, from HTML align attributes.
+priv fn Flow.text(mut f: Flow, pieces: Vec<Piece>, h: f32, size: f32, mut fonts: Fonts, align: u8 = 0) needs { Metrics } {
     let rows = wrap(pieces, f.right - f.left, mut fonts)
     let n = rows.len()
     let i: u64 = 0
     for segs in move rows {
         seat(mut segs, h, size)
+        if align != 0 && !segs.is_empty() {
+            let room = f.right - f.left - end_of(segs)
+            let shift = if align == 1 { room / 2.0 } else { room }
+            if shift > 0.0 { for k in 0..segs.len() { segs[k].x += shift } }
+        }
         i += 1
         f.push(.Text, h, move segs, i < n)
     }
@@ -542,6 +553,15 @@ priv struct Spans {
     em: u64 = 0
     strong: u64 = 0
     del: u64 = 0
+    under: u64 = 0
+    mark_hl: u64 = 0
+    code_c: u64 = 0
+    small: u64 = 0
+    sub: u64 = 0
+    sup: u64 = 0
+    colors: Vec<u32> = []
+    style_stack: Vec<u8> = []
+    link_stack: Vec<u32> = []
     link: u32 = NO_LINK
     image: bool = false
     /// Whether this run may hold pictures of its own, listed in `wanted` with the width asked for.
@@ -558,7 +578,14 @@ priv fn Spans.look(s: Spans) -> Look {
     else if s.strong > 0 { l.face = if heavy { BOLD } else { SEMIBOLD } }
     if s.strong > 0 && l.ink == .Body { l.ink = .Strong }
     if s.del > 0 { l.strike = true; l.ink = .Muted }
-    if s.link != NO_LINK { l.link = s.link; l.ink = .Link }
+    if s.under > 0 { l.underline = true }
+    if s.mark_hl > 0 { l.highlighted = true }
+    if s.code_c > 0 { l.face = MONO; l.size = s.base.size * 0.88; l.chip = true; if s.link == NO_LINK { l.ink = .Code } }
+    if s.small > 0 { l.size = s.base.size * 0.85 }
+    if s.sub > 0 { l.size = s.base.size * 0.72; l.raise = -s.base.size * 0.18 }
+    if s.sup > 0 { l.size = s.base.size * 0.72; l.raise = s.base.size * 0.42 }
+    if !s.colors.is_empty() { l.color = s.colors[s.colors.len() - 1] }
+    if s.link != NO_LINK { l.link = s.link; l.ink = .Link; l.color = 0 }
     if s.image { l.ink = .Muted }
     l
 }
@@ -679,9 +706,277 @@ priv fn Spans.plain(mut s: Spans, text: str, inner: Vec<str>, mut targets: Vec<T
     s.add(text[from..n].clone(), s.look())
 }
 
+/// One HTML tag read apart: name lowered, whether it closes, its attributes as written.
+priv struct Tag { name: str, closing: bool, attrs: str }
+
+priv fn parse_tag(raw: str) -> Tag {
+    let t = raw.trim()
+    let i: u64 = 0
+    if i < t.len() && t.byte(i) == '<' { i += 1 }
+    let closing = i < t.len() && t.byte(i) == '/'
+    if closing { i += 1 }
+    while i < t.len() && t.byte(i) <= 32 { i += 1 }
+    let from = i
+    while i < t.len() && ((std.text.is_ascii_digit(t.byte(i)) || (t.byte(i) >= 'a' && t.byte(i) <= 'z') || (t.byte(i) >= 'A' && t.byte(i) <= 'Z')) || t.byte(i) == '-') { i += 1 }
+    let name = std.text.ascii_lower_str(t[from..i].clone())
+    let end = if t.ends_with(">") { t.len() - 1 } else { t.len() }
+    Tag { name, closing, attrs: if i < end { t[i..end].clone() } else { "" } }
+}
+
+/// The value of attribute `name` in a tag's attribute text, "" when absent.
+priv fn attr(attrs: str, name: str) -> str {
+    let low = std.text.ascii_lower_str(attrs.clone())
+    let at: u64 = 0
+    while at < low.len() {
+        let hit = std.bytes.find(low, at, low.len(), name)
+        if hit >= low.len() { return "" }
+        let before_ok = hit == 0 || low.byte(hit - 1) <= 32
+        let i = hit + name.len()
+        while i < low.len() && low.byte(i) <= 32 { i += 1 }
+        if before_ok && i < low.len() && low.byte(i) == '=' {
+            i += 1
+            while i < attrs.len() && attrs.byte(i) <= 32 { i += 1 }
+            if i < attrs.len() && (attrs.byte(i) == '"' || attrs.byte(i) == '\'') {
+                let q = attrs.byte(i)
+                let close = std.bytes.find_byte(attrs, i + 1, attrs.len(), q)
+                return decode_entities(attrs[i + 1..close].clone())
+            }
+            let from = i
+            while i < attrs.len() && attrs.byte(i) > 32 && attrs.byte(i) != '>' { i += 1 }
+            return decode_entities(attrs[from..i].clone())
+        }
+        at = hit + 1
+    }
+    ""
+}
+
+/// HTML entities as the characters they stand for. Unknown ones stay as written.
+priv fn decode_entities(text: str) -> str {
+    if !text.contains("&") { return text.clone() }
+    let out = std.text.with_capacity(text.len())
+    let i: u64 = 0
+    let n = text.len()
+    while i < n {
+        if text.byte(i) != '&' {
+            let d = std.text.decode_char(text, i)
+            out.push(text[i..i + d.len])
+            i += d.len
+            continue
+        }
+        let semi = std.bytes.find_byte(text, i, std.num.min(i + 12, n), ';')
+        if semi >= std.num.min(i + 12, n) || semi == i + 1 { out.push("&"); i += 1; continue }
+        let body = text[i + 1..semi]
+        let named: str = match body {
+            "amp" => "&"
+            "lt" => "<"
+            "gt" => ">"
+            "quot" => "\""
+            "apos" => "'"
+            "nbsp" => " "
+            "copy" => "©"
+            "reg" => "®"
+            "trade" => "™"
+            "hellip" => "…"
+            "mdash" => "—"
+            "ndash" => "–"
+            "lsquo" => "‘"
+            "rsquo" => "’"
+            "ldquo" => "“"
+            "rdquo" => "”"
+            "laquo" => "«"
+            "raquo" => "»"
+            "times" => "×"
+            "divide" => "÷"
+            "plusmn" => "±"
+            "deg" => "°"
+            "middot" => "·"
+            "bull" => "•"
+            "larr" => "←"
+            "rarr" => "→"
+            "uarr" => "↑"
+            "darr" => "↓"
+            "harr" => "↔"
+            "check" => "✓"
+            "cross" => "✗"
+            "star" => "★"
+            "heart" => "♥"
+            _ => ""
+        }
+        if !named.is_empty() { out.push(named); i = semi + 1; continue }
+        if body.starts_with("#") {
+            let hex = body.len() > 1 && (body.byte(1) == 'x' || body.byte(1) == 'X')
+            let digits = if hex { body[2..body.len()] } else { body[1..body.len()] }
+            let value: u64 = 0
+            let ok = !digits.is_empty()
+            for k in 0..digits.len() {
+                let c = digits.byte(k)
+                let d: u64 = if std.text.is_ascii_digit(c) { (c - '0').to_u64() }
+                    else if hex && c >= 'a' && c <= 'f' { (c - 'a' + 10).to_u64() }
+                    else if hex && c >= 'A' && c <= 'F' { (c - 'A' + 10).to_u64() }
+                    else { ok = false; 0 }
+                value = value * (if hex { 16 } else { 10 }) + d
+                if value > 0x10ffff { ok = false }
+            }
+            if ok && value > 0 { out.push(one(value.to_u32())); i = semi + 1; continue }
+        }
+        out.push(text[i..semi + 1])
+        i = semi + 1
+    }
+    move out
+}
+
+/// A CSS or HTML colour as 0xrrggbb, 0 when it is not one we know.
+priv fn color_value(raw: str) -> u32 {
+    let t = std.text.ascii_lower_str(raw.trim().clone())
+    if t.starts_with("#") {
+        let hex = t[1..t.len()]
+        if hex.len() == 3 || hex.len() == 6 {
+            let value: u32 = 0
+            for k in 0..hex.len() {
+                let c = hex.byte(k)
+                let d: u32 = if std.text.is_ascii_digit(c) { (c - '0').to_u32() }
+                    else if c >= 'a' && c <= 'f' { (c - 'a' + 10).to_u32() }
+                    else { return 0 }
+                value = value * 16 + d
+                if hex.len() == 3 { value = value * 16 + d }
+            }
+            return value
+        }
+        return 0
+    }
+    if t.starts_with("rgb") {
+        let parts: Vec<u32> = []
+        let num: u64 = 0
+        let in_num = false
+        for k in 0..t.len() {
+            let c = t.byte(k)
+            if std.text.is_ascii_digit(c) { num = num * 10 + (c - '0').to_u64(); in_num = true }
+            else if in_num { parts.push(std.num.min(num, 255).to_u32()); num = 0; in_num = false }
+        }
+        if in_num { parts.push(std.num.min(num, 255).to_u32()) }
+        if parts.len() >= 3 { return parts[0] * 65536 + parts[1] * 256 + parts[2] }
+        return 0
+    }
+    match t {
+        "red" => 0xe5383b
+        "orange" => 0xf97316
+        "yellow" => 0xeab308
+        "green" => 0x22c55e
+        "blue" => 0x3b82f6
+        "purple" | "violet" => 0xa855f7
+        "pink" => 0xec4899
+        "brown" => 0x92400e
+        "gray" | "grey" => 0x9ca3af
+        "white" => 0xffffff
+        "black" => 0x111111
+        "cyan" | "teal" => 0x06b6d4
+        "magenta" => 0xd946ef
+        "lime" => 0x84cc16
+        "gold" => 0xd4af37
+        "silver" => 0xc0c0c0
+        _ => 0
+    }
+}
+
+/// The colour a style attribute asks for, 0 when it does not.
+priv fn style_color(style: str) -> u32 {
+    let low = std.text.ascii_lower_str(style.clone())
+    let at = std.bytes.find(low, 0, low.len(), "color:")
+    if at >= low.len() { return 0 }
+    if at > 0 && low.byte(at - 1) == '-' { return 0 }
+    let rest = style[at + 6..style.len()].trim()
+    let end = std.bytes.find_byte(rest, 0, rest.len(), ';')
+    color_value(rest[0..end].trim().clone())
+}
+
+priv fn dec(mut n: u64) { if n > 0 { n -= 1 } }
+
+/// One inline HTML tag applied to the run state. The text between tags arrives
+/// as ordinary text, so unknown tags are simply dropped and their text kept.
+priv fn Spans.html_tag(mut s: Spans, tag: Tag, mut targets: Vec<Target>, known: |str| -> bool) {
+    let name = tag.name
+    if tag.closing {
+        match name {
+            "b" | "strong" => dec(mut s.strong)
+            "i" | "em" | "cite" | "dfn" | "var" => dec(mut s.em)
+            "u" | "ins" => dec(mut s.under)
+            "s" | "del" | "strike" => dec(mut s.del)
+            "mark" => dec(mut s.mark_hl)
+            "code" | "kbd" | "samp" | "tt" => dec(mut s.code_c)
+            "small" => dec(mut s.small)
+            "sub" => dec(mut s.sub)
+            "sup" => dec(mut s.sup)
+            "a" => s.link = s.link_stack.pop() catch { NotFound {} => NO_LINK }
+            "span" | "font" => {
+                let _ = s.colors.pop() catch { NotFound {} => 0 }
+                let bits = s.style_stack.pop() catch { NotFound {} => 0 }
+                if bits & 1 != 0 { dec(mut s.strong) }
+                if bits & 2 != 0 { dec(mut s.em) }
+                if bits & 4 != 0 { dec(mut s.under) }
+                if bits & 8 != 0 { dec(mut s.del) }
+                if bits & 16 != 0 { dec(mut s.mark_hl) }
+            }
+            "q" => s.add("”", s.look())
+            _ => {}
+        }
+        return
+    }
+    match name {
+        "br" => s.pieces.push(Piece { text: "", look: s.look(), hard: true })
+        "b" | "strong" => s.strong += 1
+        "i" | "em" | "cite" | "dfn" | "var" => s.em += 1
+        "u" | "ins" => s.under += 1
+        "s" | "del" | "strike" => s.del += 1
+        "mark" => s.mark_hl += 1
+        "code" | "kbd" | "samp" | "tt" => s.code_c += 1
+        "small" => s.small += 1
+        "sub" => s.sub += 1
+        "sup" => s.sup += 1
+        "q" => s.add("“", s.look())
+        "a" => {
+            s.link_stack.push(s.link)
+            let href = attr(tag.attrs, "href").trim()
+            if vault.path.is_web_url(href) { s.link = add_target(mut targets, .Web(href.clone())) }
+            else if href.starts_with("#") || vault.scan.note_dest(href).is_some() {
+                let note = vault.scan.note_dest(href) ?? ""
+                let part = vault.scan.percent_decode(vault.refs.fragment(href))
+                if part.is_empty() { s.link = add_target(mut targets, .Note(move note)) }
+                else { s.link = add_target(mut targets, .Anchor { name: note, part }) }
+            } else { s.link = NO_LINK }
+        }
+        "img" => {
+            let src = attr(tag.attrs, "src").trim()
+            let alt = attr(tag.attrs, "alt").trim()
+            let name2 = vault.scan.percent_decode(src)
+            if s.pictures && !src.contains("://") && vault.path.is_picture(name2) {
+                let w = std.num.parse_f64(attr(tag.attrs, "width").trim()) ?? 0.0
+                s.wanted.push((move name2, w.to_f32()))
+            } else if !alt.is_empty() {
+                let look = s.look()
+                look.ink = .Muted
+                s.add(alt, look)
+            }
+        }
+        "span" | "font" => {
+            let color = color_value(attr(tag.attrs, "color"))
+            let styled = style_color(attr(tag.attrs, "style"))
+            s.colors.push(if styled != 0 { styled } else { color })
+            let style = std.text.ascii_lower_str(attr(tag.attrs, "style"))
+            let bits: u8 = 0
+            if style.contains("font-weight:bold") || style.contains("font-weight: bold") || style.contains("font-weight:700") { s.strong += 1; bits += 1 }
+            if style.contains("font-style:italic") || style.contains("font-style: italic") { s.em += 1; bits += 2 }
+            if style.contains("underline") { s.under += 1; bits += 4 }
+            if style.contains("line-through") { s.del += 1; bits += 8 }
+            if style.contains("background") { s.mark_hl += 1; bits += 16 }
+            s.style_stack.push(bits)
+        }
+        _ => {}
+    }
+}
+
 priv fn Spans.on(mut s: Spans, ev: md.Inline, inner: Vec<str>, mut targets: Vec<Target>, known: |str| -> bool) {
     match ev {
-        .Text(text) => s.plain(std.text.from_utf8_lossy(text), inner, mut targets, known)
+        .Text(text) => s.plain(decode_entities(std.text.from_utf8_lossy(text)), inner, mut targets, known)
         .Code(text) => {
             let look = s.look()
             look.face = MONO
@@ -692,12 +987,8 @@ priv fn Spans.on(mut s: Spans, ev: md.Inline, inner: Vec<str>, mut targets: Vec<
         }
         .Html(text) => {
             let raw = unmask(std.text.from_utf8_lossy(text), inner)
-            if raw == "<br>" || raw == "<br/>" || raw == "<br />" {
-                s.pieces.push(Piece { text: "", look: s.look(), hard: true })
-            } else if !raw.starts_with("<!--") {
-                let look = s.look()
-                look.ink = .Muted
-                s.add(raw, look)
+            if !raw.trim().starts_with("<!--") && !raw.trim().starts_with("<!") {
+                s.html_tag(parse_tag(raw), mut targets, known)
             }
         }
         .Autolink { kind: _, text, safe: _ } => {
@@ -950,6 +1241,294 @@ priv fn Flow.props(mut f: Flow, text: str, mut fonts: Fonts) needs { Metrics } {
     f.gap = 18.0
 }
 
+/// What the next HTML block flush should look like.
+priv struct HtmlCtx {
+    align: u8 = 0
+    level: u64 = 0
+    summary: bool = false
+    caption: bool = false
+    indent: bool = false
+    quote: u64 = 0
+    mark_kind: u8 = 0
+    mark_text: str = ""
+}
+
+priv fn align_of(tag: Tag) -> u8 {
+    let a = std.text.ascii_lower_str(attr(tag.attrs, "align").trim().clone())
+    if a == "center" { return 1 }
+    if a == "right" { return 2 }
+    let style = std.text.ascii_lower_str(attr(tag.attrs, "style"))
+    if style.contains("text-align:center") || style.contains("text-align: center") { return 1 }
+    if style.contains("text-align:right") || style.contains("text-align: right") { return 2 }
+    0
+}
+
+/// Lays out the pieces gathered for one HTML block, then its pictures.
+priv fn Flow.html_flush(mut f: Flow, mut s: Spans, ctx: HtmlCtx, mut fonts: Fonts, shot: |str| -> Option<Shot>) needs { Metrics } {
+    let pieces = std.mem.replace(mut s.pieces, [])
+    let wanted = std.mem.replace(mut s.wanted, [])
+    if blank(pieces) && wanted.is_empty() { return }
+    f.want(12.0)
+    let left = f.left
+    let bars = f.bars.len()
+    for _ in 0..ctx.quote {
+        f.bars.push(f.left)
+        f.left += 18.0
+    }
+    if ctx.indent || ctx.mark_kind != 0 { f.left += STEP }
+    if ctx.mark_kind == 1 { f.mark = .Bullet { x: f.left - STEP } }
+    else if ctx.mark_kind == 2 { f.mark = .Number { x: f.left - STEP, text: ctx.mark_text.clone() } }
+    if !blank(pieces) {
+        if ctx.level > 0 {
+            let (size, h) = heading_size(ctx.level)
+            f.text(pieces, h, size, mut fonts, ctx.align)
+        } else if ctx.summary {
+            f.text(pieces, BODY_H, BODY_PT, mut fonts, ctx.align)
+        } else if ctx.caption {
+            f.text(pieces, BODY_H, CELL_PT, mut fonts, if ctx.align == 0 { 1 } else { ctx.align })
+        } else {
+            f.text(pieces, BODY_H, BODY_PT, mut fonts, ctx.align)
+        }
+    }
+    for w in wanted { f.picture(w.0, w.1, shot(w.0), mut fonts) }
+    f.left = left
+    while f.bars.len() > bars { let _ = f.bars.pop() catch { NotFound {} => break } }
+    f.gap = 12.0
+}
+
+/// A block of HTML in a note, rendered: headings, paragraphs, lists, quotes,
+/// tables, pre, details, figures and alignment, with inline formatting inside.
+/// Scripts and styles are dropped. Nothing is fetched from the network.
+priv fn Flow.html(mut f: Flow, raw: str, mut fonts: Fonts, known: |str| -> bool, shot: |str| -> Option<Shot>) needs { Metrics } {
+    let s = Spans { base: Look {}, pictures: true }
+    let ctx = HtmlCtx {}
+    let align_stack: Vec<u8> = []
+    let list_ordered: Vec<bool> = []
+    let list_count: Vec<u64> = []
+    let quote: u64 = 0
+    let skip_name = ""
+    let pre = ""
+    let in_pre = false
+    let rows: Vec<Vec<Vec<Piece>>> = []
+    let row: Vec<Vec<Piece>> = []
+    let cell = Spans { base: Look { size: CELL_PT } }
+    let cell_open = false
+    let first_head = false
+    let i: u64 = 0
+    let n = raw.len()
+    while i < n {
+        let lt = std.bytes.find_byte(raw, i, n, '<')
+        if lt > i {
+            let text = raw[i..lt]
+            if !skip_name.is_empty() {}
+            else if in_pre { pre.push(decode_entities(text.clone())) }
+            else if cell_open { cell.plain(decode_entities(text.clone()), [], mut f.page.targets, known) }
+            else { s.plain(decode_entities(text.clone()), [], mut f.page.targets, known) }
+            i = lt
+            continue
+        }
+        if raw[i..std.num.min(i + 4, n)] == "<!--" {
+            let close = std.bytes.find(raw, i + 4, n, "-->")
+            i = if close < n { close + 3 } else { n }
+            continue
+        }
+        let gt = std.bytes.find_byte(raw, i, n, '>')
+        if gt >= n {
+            if skip_name.is_empty() && !in_pre { s.plain(decode_entities(raw[i..n].clone()), [], mut f.page.targets, known) }
+            break
+        }
+        let tag = parse_tag(raw[i..gt + 1].clone())
+        i = gt + 1
+        let name = tag.name
+        if !skip_name.is_empty() {
+            if tag.closing && name == skip_name { skip_name = "" }
+            continue
+        }
+        if in_pre {
+            if tag.closing && name == "pre" {
+                in_pre = false
+                f.want(14.0)
+                f.code(pre.clone(), mut fonts)
+                pre = ""
+                f.gap = 14.0
+            }
+            continue
+        }
+        if !tag.closing && (name == "script" || name == "style") { skip_name = name.clone(); continue }
+        if cell_open && name != "td" && name != "th" && name != "tr" && name != "table" && name != "thead" && name != "tbody" && name != "tfoot" {
+            if name == "br" { cell.pieces.push(Piece { text: "", look: cell.look(), hard: true }) }
+            else { cell.html_tag(tag, mut f.page.targets, known) }
+            continue
+        }
+        match name {
+            "pre" => if !tag.closing {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                ctx = HtmlCtx {}
+                in_pre = true
+                pre = ""
+            }
+            "table" => {
+                if !tag.closing {
+                    f.html_flush(mut s, ctx, mut fonts, shot)
+                    ctx = HtmlCtx {}
+                    rows.clear()
+                    row.clear()
+                    first_head = false
+                } else {
+                    if cell_open {
+                        row.push(std.mem.replace(mut cell.pieces, []))
+                        cell_open = false
+                    }
+                    if !row.is_empty() { rows.push(std.mem.replace(mut row, [])) }
+                    if !rows.is_empty() {
+                        f.want(14.0)
+                        let cols: u64 = 0
+                        for r in rows { cols = std.num.max(cols, r.len()) }
+                        let natural: Vec<f32> = Vec.filled(cols, 40.0)
+                        for r in rows {
+                            for c in 0..r.len() {
+                                natural[c] = std.num.max(natural[c], row_width(wrap(r[c], 1.0e6, mut fonts)) + 26.0)
+                            }
+                        }
+                        let widths = fit_columns(natural, f.right - f.left)
+                        let aligns: Vec<md.Align> = Vec.filled(cols, .Left)
+                        let full: f32 = 0.0
+                        for w in widths { full += w }
+                        let edge = f.right
+                        f.right = f.left + full
+                        for r in 0..rows.len() {
+                            let (h, segs) = set_cells(rows[r], widths, aligns, mut fonts)
+                            f.push(.Row { head: first_head && r == 0, odd: r % 2 == 1, last: r + 1 == rows.len() }, h, move segs, false)
+                        }
+                        f.right = edge
+                        f.gap = 14.0
+                        rows.clear()
+                    }
+                }
+            }
+            "tr" => if tag.closing {
+                if cell_open {
+                    row.push(std.mem.replace(mut cell.pieces, []))
+                    cell_open = false
+                }
+                if !row.is_empty() { rows.push(std.mem.replace(mut row, [])) }
+            }
+            "td" | "th" => {
+                if !tag.closing {
+                    if cell_open { row.push(std.mem.replace(mut cell.pieces, [])) }
+                    cell = Spans { base: if name == "th" { Look { face: SEMIBOLD, size: CELL_PT, ink: .Strong } } else { Look { size: CELL_PT } } }
+                    if name == "th" && rows.is_empty() { first_head = true }
+                    cell_open = true
+                } else if cell_open {
+                    row.push(std.mem.replace(mut cell.pieces, []))
+                    cell_open = false
+                }
+            }
+            "thead" | "tbody" | "tfoot" | "caption" => {}
+            "hr" => if !tag.closing {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                ctx = HtmlCtx {}
+                f.want(18.0)
+                f.push(.Rule, 1.0, [], false)
+                f.gap = 18.0
+            }
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                if tag.closing { ctx = HtmlCtx {}; s.base = Look {} }
+                else {
+                    let level = (name.byte(1) - '0').to_u64()
+                    let (size, _) = heading_size(level)
+                    ctx = HtmlCtx { level, align: align_of(tag), quote }
+                    s.base = Look { face: SEMIBOLD, size, ink: if level == 6 { .Muted } else { .Strong } }
+                }
+            }
+            "p" | "div" | "section" | "article" | "header" | "footer" | "main" | "nav" | "aside" | "figure" | "details" | "address" | "fieldset" | "form" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                ctx = HtmlCtx { align: if tag.closing { 0 } else { align_of(tag) }, quote }
+                s.base = Look {}
+            }
+            "center" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                if tag.closing { let _ = align_stack.pop() catch { NotFound {} => 0 } }
+                else { align_stack.push(1) }
+                ctx = HtmlCtx { align: if align_stack.is_empty() { 0 } else { 1 }, quote }
+            }
+            "blockquote" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                if tag.closing { if quote > 0 { quote -= 1 } } else { quote += 1 }
+                ctx = HtmlCtx { quote }
+            }
+            "ul" | "ol" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                if tag.closing {
+                    let _ = list_ordered.pop() catch { NotFound {} => false }
+                    let _ = list_count.pop() catch { NotFound {} => 0 }
+                } else {
+                    list_ordered.push(name == "ol")
+                    let start = std.num.parse_f64(attr(tag.attrs, "start").trim()) ?? 1.0
+                    list_count.push(if start >= 1.0 { start.to_u64() } else { 1 })
+                }
+                ctx = HtmlCtx { quote }
+            }
+            "li" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                if tag.closing { ctx = HtmlCtx { quote } }
+                else {
+                    let depth = list_ordered.len()
+                    if depth > 0 && list_ordered[depth - 1] {
+                        ctx = HtmlCtx { quote, indent: depth > 1, mark_kind: 2, mark_text: "${list_count[depth - 1]}." }
+                        list_count[depth - 1] += 1
+                    } else {
+                        ctx = HtmlCtx { quote, indent: depth > 1, mark_kind: 1 }
+                    }
+                    if depth > 1 { ctx.quote = quote }
+                    s.base = Look {}
+                }
+            }
+            "summary" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                if tag.closing { ctx = HtmlCtx { quote }; s.base = Look {} }
+                else {
+                    ctx = HtmlCtx { summary: true, quote }
+                    s.base = Look { face: SEMIBOLD, ink: .Strong }
+                }
+            }
+            "figcaption" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                if tag.closing { ctx = HtmlCtx { quote }; s.base = Look {} }
+                else {
+                    ctx = HtmlCtx { caption: true, align: align_of(tag), quote }
+                    s.base = Look { size: CELL_PT, ink: .Muted }
+                }
+            }
+            "dt" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                ctx = HtmlCtx { quote }
+                s.base = if tag.closing { Look {} } else { Look { face: SEMIBOLD, ink: .Strong } }
+            }
+            "dd" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                ctx = HtmlCtx { quote, indent: !tag.closing }
+                s.base = Look {}
+            }
+            "dl" => {
+                f.html_flush(mut s, ctx, mut fonts, shot)
+                ctx = HtmlCtx { quote }
+            }
+            _ => {
+                if ctx.align == 0 && !align_stack.is_empty() { ctx.align = 1 }
+                s.html_tag(tag, mut f.page.targets, known)
+            }
+        }
+    }
+    if in_pre && !pre.trim().is_empty() {
+        f.want(14.0)
+        f.code(pre.clone(), mut fonts)
+        f.gap = 14.0
+    }
+    f.html_flush(mut s, ctx, mut fonts, shot)
+}
+
 /// Inline Markdown as pieces, after any already in `lead`.
 priv fn inline(data: [u8], cell: bool, base: Look, move lead: Vec<Piece>, inner: Vec<str>, mut inl: md.Inlines, mut targets: Vec<Target>, known: |str| -> bool) -> Vec<Piece> {
     let s = Spans { pieces: move lead, base }
@@ -1094,9 +1673,8 @@ pub fn render(text: str, width: f32, mut fonts: Fonts, known: |str| -> bool, sho
                 }
                 .Raw(span) => {
                     let raw = unmask(std.text.from_utf8_lossy(span.slice(batch.text)), inner)
-                    if raw.trim().starts_with("<!--") { continue }
-                    f.want(12.0)
-                    f.code(raw, mut fonts)
+                    if raw.trim().starts_with("<!--") && raw.trim().ends_with("-->") { continue }
+                    f.html(raw, mut fonts, known, shot)
                 }
                 .Table { text: span, layout } => {
                     f.want(14.0)

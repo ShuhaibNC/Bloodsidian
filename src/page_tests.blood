@@ -320,3 +320,53 @@ test "a table cell that ends in code stays on one row when it fits" {
     let last = p.lines[p.lines.len() - 1]
     assert last.segs[0].y - last.segs[2].y < 4.0 && last.segs[2].y - last.segs[0].y < 4.0
 }
+
+test "inline HTML formats instead of showing tags" {
+    let p = lay("a <b>bold</b> <i>it</i> <u>under</u> <s>gone</s> <mark>hi</mark> <code>x=1</code> H<sub>2</sub>O x<sup>2</sup> <span style=\"color:#ff0000\">red</span> <a href=\"https://example.com\">link</a> &amp; &lt;tag&gt;", 1200.0)
+    let r = rows(p)
+    assert r.len() == 1
+    assert !r[0].contains("<b>") && !r[0].contains("</")
+    assert p.text.contains("bold") && p.text.contains("& <tag>")
+    let segs = p.lines[0].segs
+    let bold = false
+    let under = false
+    let struck = false
+    let marked = false
+    let red = false
+    let raised = false
+    let lowered = false
+    for g in segs {
+        if g.text == "bold" { bold = g.look.face == vault.page.SEMIBOLD }
+        if g.text == "under" { under = g.look.underline }
+        if g.text == "gone" { struck = g.look.strike }
+        if g.text == "hi" { marked = g.look.highlighted }
+        if g.text == "red" { red = g.look.color == 0xff0000 }
+        if g.text == "2" && g.look.raise > 0.0 { raised = true }
+        if g.text == "2" && g.look.raise < 0.0 { lowered = true }
+    }
+    assert bold && under && struck && marked && red && raised && lowered
+    assert p.targets.len() == 1 && p.targets[0] == .Web("https://example.com")
+}
+
+test "block HTML renders headings lists tables and drops scripts" {
+    let text = "<h2 align=\"center\">Title</h2>\n\n<p>First <strong>para</strong></p>\n\n<ul><li>one</li><li>two</li></ul>\n\n<ol start=\"3\"><li>three</li></ol>\n\n<blockquote>quoted</blockquote>\n\n<table><tr><th>Name</th><th>Age</th></tr><tr><td>Ana</td><td>7</td></tr></table>\n\n<details><summary>More</summary><p>hidden text</p></details>\n\n<script>alert(1)</script>\n\n<hr>\n\n<pre>line1\n  line2</pre>\n"
+    let p = lay(text, 700.0)
+    let r = rows(p)
+    assert p.text.contains("Title") && p.text.contains("First") && p.text.contains("quoted")
+    assert p.text.contains("Name") && p.text.contains("Ana") && p.text.contains("More") && p.text.contains("hidden text")
+    assert !p.text.contains("alert") && !p.text.contains("<p>") && !p.text.contains("<li>")
+    let bullets: u64 = 0
+    let numbers: Vec<str> = []
+    let rules: u64 = 0
+    let heads: u64 = 0
+    for l in p.lines {
+        if l.mark is .Bullet(_) { bullets += 1 }
+        if l.mark is .Number { x: _, text: t } { numbers.push(t.clone()) }
+        if l.kind == .Rule { rules += 1 }
+        if l.kind is .Row { head: true, odd: _, last: _ } { heads += 1 }
+    }
+    assert bullets == 2
+    assert numbers.len() == 1 && numbers[0] == "3."
+    assert rules == 1 && heads == 1
+    assert r.len() >= 10
+}

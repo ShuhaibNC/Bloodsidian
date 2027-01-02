@@ -1421,7 +1421,8 @@ priv fn page_line(th: Look, s: vault.app.State, mut v: ui.View<vault.app.Msg>, t
         if z > a { page_picked(th, mut v, l, x, a, z) }
         if s.find is .Some(f) && s.tabs[tab].mode == .Read { page_hits(th, f, mut v, l, x) }
         for g in l.segs {
-            let color = rgb(if th.editorial && g.look.ink == .Strong && g.look.size == 18.5 { th.red }
+            let color = rgb(if g.look.color != 0 { g.look.color }
+                else if th.editorial && g.look.ink == .Strong && g.look.size == 18.5 { th.red }
                 else if th.editorial && g.look.ink == .Strong && g.look.size == 22.0 { 0xf0ede5 }
                 else { ink_of(th, g.look.ink) })
             let _ = v.paint_text(g.text, ui.PaintText { at: ui.Rect.new(x + g.x, g.y, g.w + 8.0, g.look.size * 1.4), color, font: ui.Font.sized(g.look.size, g.look.face) })
@@ -1429,6 +1430,7 @@ priv fn page_line(th: Look, s: vault.app.State, mut v: ui.View<vault.app.Msg>, t
                 fill(mut v, x + g.x, g.y + g.look.size * 1.3, g.w, 1.0, tint(th, ink_of(th, g.look.ink), 0.6))
             }
             if g.look.strike { fill(mut v, x + g.x, g.y + g.look.size * 0.75, g.w, 1.0, color) }
+            if g.look.underline { fill(mut v, x + g.x, g.y + g.look.size * 1.3, g.w, 1.0, color) }
         }
         marker(th, mut v, l, left)
         // Nothing can be painted on the line once it has a child, so the button goes after the text.

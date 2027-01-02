@@ -29,7 +29,7 @@ Bloodsidian reads every note in a folder into memory when it opens. Search, back
 - Search by name, folder, text and `#tag` in one box. Each result shows the line that matched. The time under the list is measured on every keystroke.
 - Backlinks for the open note, with the line that links to it. Click one to jump to that line.
 - Reading view, editor and a split view of both. `Ctrl+E` switches.
-- Headings, lists, task boxes you can tick, quotes, callouts, code blocks, tables, links and frontmatter in the reading view. Drag to select text and copy it.
+- Headings, lists, task boxes you can tick, quotes, callouts, code blocks, tables, links, frontmatter and HTML formatting (inline tags, colours, alignment, HTML tables and lists, details, figures) in the reading view. Drag to select text and copy it.
 - Code blocks are colored for Rust, JavaScript, TypeScript, Python, shell, JSON, C, SQL, YAML, TOML, Swift, Kotlin, diff and Blood.
 - Find and replace in the open note, one match or all of them.
 - Runs the [Obsidian plugins](#obsidian-plugins) whose commands edit the open note.
